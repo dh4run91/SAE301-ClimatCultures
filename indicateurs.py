@@ -167,14 +167,56 @@ def verifier_fenetres(serie, id_culture):
         avertir_si_fenetre_non_couverte(serie, debut, fin, etiquette)
 
 
-def degres_jours(serie, t_base, t_plafond=None, mois_debut=1, mois_fin=12):
+# Part minimale de jours renseignes dans une fenetre pour calculer un indicateur.
+# Sous ce seuil, l'indicateur vaut None (non calculable), jamais 0.
+#
+# CHOIX D'EQUIPE : 80 %, plus strict que l'OMM en volume. WMO-No. 1203
+# (2017), section 4.4.1 p. 7-8, ecarte une valeur mensuelle a partir de
+# 11 jours manquants (environ 68 % de couverture sur 31 jours). Le 80 % de
+# la section 4.4.2 de l'OMM concerne les annees, pas les jours : sans rapport.
+#
+# Limites connues :
+#  - l'OMM ajoute un critere de 5 jours consecutifs manquants ou plus ; on ne
+#    mesure qu'une proportion sur la fenetre, pas les trous d'affilee ;
+#  - l'OMM ne calcule pas une somme s'il manque une seule observation ; on
+#    applique le meme seuil aux sommes (pluie, degres-jours) et aux comptages ;
+#  - la regle de l'OMM est mensuelle, la notre porte sur toute la fenetre.
+COUVERTURE_MIN = 0.8
+
+def part_renseignee(serie, champs, mois_debut, mois_fin):
+    """Part des jours de la fenetre dont tous les champs donnes sont renseignes.
+
+    Renvoie un nombre entre 0 et 1. Une fenetre sans aucun jour donne 0.0 :
+    rien n'est renseigne, le resultat ne mesure rien.
+    """
+    jours = filtrer(serie, mois_debut, mois_fin)
+    if not jours:
+        return 0.0
+    return sum(1 for j in jours if all(j[c] is not None for c in champs)) / len(jours)
+
+
+def couverture_insuffisante(serie, champs, mois_debut, mois_fin, couverture_min):
+    """Vrai si la part de jours renseignes passe sous couverture_min.
+
+    Avec couverture_min a None, aucun controle : comportement historique.
+    """
+    if couverture_min is None:
+        return False
+    return part_renseignee(serie, champs, mois_debut, mois_fin) < couverture_min
+
+
+def degres_jours(serie, t_base, t_plafond=None, mois_debut=1, mois_fin=12,
+                 couverture_min=None):
     """Somme des degres-jours sur la fenetre.
 
     Contribution d'un jour : max((t_min + min(t_max, plafond)) / 2 - t_base, 0).
     Sans plafond, t_max est pris tel quel. Une journee froide ne retire jamais
-    de degres-jours. Un jour dont t_min ou t_max manque est saute. Resultat
-    arrondi a 0,1.
+    de degres-jours. Un jour dont t_min ou t_max manque est saute. Si la part
+    de jours ayant les deux temperatures passe sous couverture_min, renvoie
+    None. Resultat arrondi a 0,1.
     """
+    if couverture_insuffisante(serie, ("t_min", "t_max"), mois_debut, mois_fin, couverture_min):
+        return None
     total = 0.0
     for j in filtrer(serie, mois_debut, mois_fin):
         if j["t_min"] is None or j["t_max"] is None:
@@ -184,33 +226,45 @@ def degres_jours(serie, t_base, t_plafond=None, mois_debut=1, mois_fin=12):
     return round(total, 1)
 
 
-def jours_de_gel(serie, seuil, mois_debut, mois_fin, operateur="<"):
+def jours_de_gel(serie, seuil, mois_debut, mois_fin, operateur="<", couverture_min=None):
     """Nombre de jours de la fenetre ou t_min est au seuil dans le sens operateur.
 
     Par defaut le gel compte en strict : t_min < seuil. L'operateur (<, <=,
     ou indetermine, qui donne <) vient de CULTURES. Un jour sans t_min n'est
-    pas compte ; sa t_max n'intervient pas ici.
+    pas compte ; sa t_max n'intervient pas ici. Si la part de jours ayant une
+    t_min passe sous couverture_min, renvoie None : non calculable, pas 0.
     """
+    if couverture_insuffisante(serie, ("t_min",), mois_debut, mois_fin, couverture_min):
+        return None
     compte = comparateur(operateur, REPLI_GEL)
     return sum(1 for j in filtrer(serie, mois_debut, mois_fin)
                if j["t_min"] is not None and compte(j["t_min"], seuil))
 
 
-def jours_echaudage(serie, seuil, mois_debut, mois_fin, operateur=">"):
+def jours_echaudage(serie, seuil, mois_debut, mois_fin, operateur=">", couverture_min=None):
     """Nombre de jours de la fenetre ou t_max est au seuil dans le sens operateur.
 
     Par defaut le stress compte en strict : t_max > seuil. L'operateur (>, >=,
     ou indetermine, qui donne >) vient de CULTURES. Sert a la fois pour
     l'echaudage du ble et pour le stress thermique. Un jour sans t_max n'est
-    pas compte ; sa t_min n'intervient pas ici.
+    pas compte ; sa t_min n'intervient pas ici. Si la part de jours ayant une
+    t_max passe sous couverture_min, renvoie None : non calculable, pas 0.
     """
+    if couverture_insuffisante(serie, ("t_max",), mois_debut, mois_fin, couverture_min):
+        return None
     compte = comparateur(operateur, REPLI_STRESS)
     return sum(1 for j in filtrer(serie, mois_debut, mois_fin)
                if j["t_max"] is not None and compte(j["t_max"], seuil))
 
 
-def cumul_precipitations(serie, mois_debut, mois_fin):
-    """Cumul des precipitations de la fenetre, en mm, valeurs manquantes ignorees."""
+def cumul_precipitations(serie, mois_debut, mois_fin, couverture_min=None):
+    """Cumul des precipitations de la fenetre, en mm, valeurs manquantes ignorees.
+
+    Si la part de jours ayant une pluie renseignee passe sous couverture_min,
+    renvoie None : un cumul sur trop peu de jours sous-estime la pluie.
+    """
+    if couverture_insuffisante(serie, ("precip",), mois_debut, mois_fin, couverture_min):
+        return None
     return round(sum(j["precip"] for j in filtrer(serie, mois_debut, mois_fin)
                      if j["precip"] is not None), 1)
 
@@ -250,16 +304,23 @@ def et0_hargreaves(t_min, t_max, latitude_deg, jour_annee):
     return 0.0023 * (t_moy + 17.8) * math.sqrt(t_max - t_min) * ra_mm
 
 
-def bilan_hydrique(serie, latitude_deg, mois_debut, mois_fin):
+def bilan_hydrique(serie, latitude_deg, mois_debut, mois_fin, couverture_min=None):
     """Bilan pluie moins ET0 sur la fenetre.
 
     Renvoie le triplet (bilan, pluie, et0) en mm, arrondis a 0,1. Une pluie
-    manquante compte pour zero dans ce bilan. Un jour dont une temperature
-    manque garde sa pluie mais n'apporte pas d'ET0.
+    manquante n'entre pas dans la somme : elle n'est pas lue comme un zero. Un
+    jour dont une temperature manque garde sa pluie mais n'apporte pas d'ET0.
+    Si la part de jours avec pluie, ou la part de jours avec les deux
+    temperatures, passe sous couverture_min, renvoie (None, None, None).
     """
+    if (couverture_insuffisante(serie, ("precip",), mois_debut, mois_fin, couverture_min)
+            or couverture_insuffisante(serie, ("t_min", "t_max"), mois_debut, mois_fin,
+                                       couverture_min)):
+        return None, None, None
     pluie = et0 = 0.0
     for j in filtrer(serie, mois_debut, mois_fin):
-        pluie += j["precip"] or 0.0
+        if j["precip"] is not None:
+            pluie += j["precip"]
         e = et0_hargreaves(j["t_min"], j["t_max"], latitude_deg, j["date"].timetuple().tm_yday)
         if e is not None:
             et0 += e
@@ -277,13 +338,16 @@ def par_annee(serie):
 def moyenne_sur_annees(serie, calcul):
     """Calcule un indicateur annee par annee, puis en fait la moyenne.
 
-    calcul recoit les jours d'une seule annee et renvoie un nombre. Dans une
-    projection, une annee n'est pas une prevision : c'est une annee plausible
-    parmi d'autres, seule la moyenne sur plusieurs annees a un sens.
-    Renvoie (moyenne arrondie a 0,1, nombre d'annees). Une serie vide donne
-    (None, 0) : non calculable, jamais 0.
+    calcul recoit les jours d'une seule annee et renvoie un nombre, ou None si
+    l'annee n'est pas calculable (couverture insuffisante). Une annee None est
+    ecartee de la moyenne et du compte. Dans une projection, une annee n'est
+    pas une prevision : c'est une annee plausible parmi d'autres, seule la
+    moyenne sur plusieurs annees a un sens.
+    Renvoie (moyenne arrondie a 0,1, nombre d'annees moyennees). Aucune annee
+    calculable, ou serie vide : (None, 0), jamais 0.
     """
-    valeurs = [calcul(jours) for jours in par_annee(serie).values()]
+    valeurs = [v for v in (calcul(jours) for jours in par_annee(serie).values())
+               if v is not None]
     if not valeurs:
         return None, 0
     return round(sum(valeurs) / len(valeurs), 1), len(valeurs)
@@ -309,7 +373,8 @@ def indicateurs_culture(serie, id_culture, latitude_deg, avertir=True):
     f = fenetre("gdd")
     if f:
         valeur, n = moyenne_sur_annees(
-            serie, lambda j: degres_jours(j, seuils["t_base"], seuils["t_plafond"], f[0], f[1]))
+            serie, lambda j: degres_jours(j, seuils["t_base"], seuils["t_plafond"], f[0], f[1],
+                         COUVERTURE_MIN))
         faits.append(("gdd", valeur, "degres-jours", n))
 
     for nom in ("gel", "gel_dormance"):
@@ -317,7 +382,7 @@ def indicateurs_culture(serie, id_culture, latitude_deg, avertir=True):
         if f:
             seuil = f[2] if f[2] is not None else seuils["gel"]
             valeur, n = moyenne_sur_annees(
-                serie, lambda j: jours_de_gel(j, seuil, f[0], f[1], seuils["op_gel"]))
+                serie, lambda j: jours_de_gel(j, seuil, f[0], f[1], seuils["op_gel"], COUVERTURE_MIN))
             faits.append((nom, valeur, "jours", n))
 
     for nom, cle in (("echaudage", "stress"), ("stress_thermique", "stress")):
@@ -325,7 +390,8 @@ def indicateurs_culture(serie, id_culture, latitude_deg, avertir=True):
         if f:
             seuil = f[2] if f[2] is not None else seuils[cle]
             valeur, n = moyenne_sur_annees(
-                serie, lambda j: jours_echaudage(j, seuil, f[0], f[1], seuils["op_" + cle]))
+                serie, lambda j: jours_echaudage(j, seuil, f[0], f[1], seuils["op_" + cle],
+                                COUVERTURE_MIN))
             faits.append((nom, valeur, "jours", n))
 
     f = fenetre("bilan_hydrique")
@@ -334,7 +400,7 @@ def indicateurs_culture(serie, id_culture, latitude_deg, avertir=True):
                                  ("precipitations", 1, "mm"),
                                  ("et0_hargreaves", 2, "mm")):
             valeur, n = moyenne_sur_annees(
-                serie, lambda j, r=rang: bilan_hydrique(j, latitude_deg, f[0], f[1])[r])
+                serie, lambda j, r=rang: bilan_hydrique(j, latitude_deg, f[0], f[1], COUVERTURE_MIN)[r])
             faits.append((nom, valeur, unite, n))
 
     return faits
@@ -351,7 +417,7 @@ def verdict(serie, id_culture, latitude_deg):
         return None, None
     s = CULTURES[id_culture]
     gdd, _ = moyenne_sur_annees(
-        serie, lambda j: degres_jours(j, s["t_base"], s["t_plafond"], f[0], f[1]))
+        serie, lambda j: degres_jours(j, s["t_base"], s["t_plafond"], f[0], f[1], COUVERTURE_MIN))
     if gdd is None:
         return None, None
     return gdd, ("viable" if gdd >= s["gdd_maturite"] else "insuffisant")
@@ -397,9 +463,10 @@ def lire_csv_contrat(chemin):
 
     Separateur point-virgule, dates ISO, une case vide pour une valeur
     manquante. t_min et t_max sont lues separement : une temperature vide
-    devient None, et la ligne n'est ignoree que si les deux manquent. Une
-    pluie vide devient None. Renvoie un dictionnaire modele -> jours tries
-    par date.
+    devient None. Une ligne n'est jamais jetee, meme si les deux
+    temperatures manquent : le jour reste dans la serie pour qu'on puisse
+    compter ce qui manque (controle de couverture). Une pluie vide devient
+    None. Renvoie un dictionnaire modele -> jours tries par date.
     """
     with open(chemin, encoding="utf-8-sig", newline="") as f:
         lignes = list(csv.DictReader(f, delimiter=";"))
@@ -408,8 +475,6 @@ def lire_csv_contrat(chemin):
     for l in lignes:
         m = l["id_modele"].strip()
         t_min, t_max = en_float(l["t_min"]), en_float(l["t_max"])
-        if t_min is None and t_max is None:
-            continue
         precip = l.get("precip", "").strip()
         series.setdefault(m, []).append({
             "date": date.fromisoformat(l["date"].strip()),
@@ -538,7 +603,7 @@ def main():
         print(f"=== {id_culture} " + "=" * (56 - len(id_culture)))
         faits_premiere = indicateurs_culture(premiere, id_culture, latitude, avertir=False)
         noms = [f[0] for f in faits_premiere]
-        print(f"Moyenne sur {faits_premiere[0][3]} annee(s)")
+        print(f"Moyenne sur {max(f[3] for f in faits_premiere)} annee(s) au plus")
         entete = f"{'indicateur':<18}" + "".join(f"{m[:14]:>16}" for m in series)
         print(entete)
         print("-" * len(entete))
@@ -549,10 +614,11 @@ def main():
             ligne = f"{nom:<18}"
             for m in series:
                 v, u = par_modele[m][nom]
-                ligne += f"{v:>12} {u[:3]:<3}"
+                texte = "n/c" if v is None else v   # non calculable, jamais 0
+                ligne += f"{texte:>12} {u[:3]:<3}"
             print(ligne)
         v = {m: verdict(s, id_culture, latitude) for m, s in series.items()}
-        print(f"{'verdict':<18}" + "".join(f"{v[m][1]:>16}" for m in series))
+        print(f"{'verdict':<18}" + "".join(f"{(v[m][1] or 'n/c'):>16}" for m in series))
         print()
 
     print("Rappel : un seul scenario d emissions, environ RCP 8.5. Les modeles")
