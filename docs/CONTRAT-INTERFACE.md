@@ -115,10 +115,49 @@ de calcul de DATA et que l'application affiche un vrai indicateur.
 On pose la question maintenant pour que personne ne la découvre
 en S48.
 
-Piste de départ : DATA expose une fonction
-`indicateurs_culture(serie, id_culture, latitude)` et une fonction
-`verdict(serie, id_culture, latitude)` dans `indicateurs.py`.
-À préciser et valider ensemble avant le sprint 1.
+DATA expose deux fonctions dans `indicateurs.py` :
+
+```python
+indicateurs_culture(serie, id_culture, latitude_deg, avertir=True)
+verdict(serie, id_culture, latitude_deg)
+```
+
+**`indicateurs_culture`** renvoie une **liste de quadruplets
+`(indicateur, valeur, unite, nb_annees)`**, un par indicateur, dans
+l'ordre d'affichage :
+
+| Élément | Contenu |
+|---|---|
+| `indicateur` | nom de l'indicateur : `gdd`, `gel`, `gel_dormance`, `echaudage`, `stress_thermique`, `bilan_hydrique`, `precipitations`, `et0_hargreaves`. Seuls ceux qui ont une fenêtre pour la culture sont renvoyés. |
+| `valeur` | moyenne de l'indicateur calculé année par année, arrondie à 0,1. `None` si aucune année n'est calculable. |
+| `unite` | `degres-jours`, `jours` ou `mm` |
+| `nb_annees` | nombre d'années moyennées. `0` quand `valeur` vaut `None`. |
+
+**Attention, le module et la base diffèrent.** Ce tableau décrit le retour
+du **module**. Dans la **base**, `faits.py` écrit `valeur` à `NULL` **et
+`nb_annees` à `NULL`** (pas 0) pour toute fenêtre qui traverse le
+31 décembre, quelle que soit la longueur de la série. Une requête sur
+`Fact_Indicateur` renvoie donc `NULL` dans `nb_annees`, là où le module
+renverrait `0`.
+
+`avertir=True` émet les avertissements sur les fenêtres (fenêtre à cheval
+sur deux années, mois absents de la série). Passer `False` pour ne pas les
+répéter.
+
+**`verdict`** renvoie un couple `(gdd, "viable")` ou
+`(gdd, "insuffisant")`, en comparant les degrés-jours aux degrés-jours
+nécessaires à maturité. Il renvoie `(None, None)` si la culture n'a pas de
+fenêtre de degrés-jours ou si les degrés-jours ne sont pas calculables.
+
+**Affichage d'une valeur absente.** Une `valeur` à `NULL` en base (ou
+`None` renvoyé par le module) s'affiche **« non calculable »**. Jamais 0,
+jamais une case vide. Zéro est un résultat réel ; `NULL` veut dire que
+l'indicateur n'a pas pu être calculé. Exemple dans la base actuelle : le
+`gel_dormance` de la vigne, dont la fenêtre (novembre à février) est à
+cheval sur deux années civiles, alors que la moyenne du module se fait par
+année civile.
+
+La question de savoir qui construit `serie` reste ouverte (issue #88).
 
 ---
 
@@ -127,6 +166,11 @@ Piste de départ : DATA expose une fonction
 Ce contrat engage les deux pôles. Toute modification se fait
 par une nouvelle version datée, annoncée aux six membres
 de l'équipe.
+
+| Version | Date | Modification |
+|---|---|---|
+| 1 | 02/11/2026 | version initiale (date citée dans `sql/02-insertion-dimensions.sql`) |
+| 2 | 30/11/2026 | section 5 : signatures réelles des fonctions, format du retour, affichage d'une valeur `NULL` |
 
 | Équipier | Pôle | Date | Accord |
 |---|---|---|---|

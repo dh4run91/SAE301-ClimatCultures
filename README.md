@@ -12,7 +12,7 @@ française à l'horizon 2050.
 |---|---|
 | `data/` | données de référence : référentiel des cultures, communes, audit des sources |
 | `data/test/` | jeu de séries climatiques de test, avec ses valeurs attendues |
-| `sql/` | les quatre scripts de la base |
+| `sql/` | les cinq scripts de la base |
 | `test/` | la suite de tests du module de calcul |
 | `docs/` | documents du projet : analyse, conception, RGPD, journal IA, contrat d'interface |
 | `docs/maquettes/` | maquettes des écrans |
@@ -41,7 +41,8 @@ L'ordre n'est pas interchangeable :
 5. `sql/05-insertion-faits.sql`
 
 Comptages attendus après chargement : 16 communes réparties sur 10 régions,
-10 cultures, 2 horizons, 2 modèles, 17 fenêtres de calcul.
+10 cultures, 2 horizons, 2 modèles, 17 fenêtres de calcul et 26 faits dans
+`Fact_Indicateur`.
 
 ## Lancer les tests
 
