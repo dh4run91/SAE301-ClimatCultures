@@ -173,27 +173,111 @@ def test_fenetre_vide_zero_et_avertissement():
     assert averti is True
 
 
-def test_comportement_actuel_lacunes_a_corriger_j3():
-    """Fige le comportement ACTUEL du module face aux lacunes, pas le bon.
+def test_sans_controle_les_lacunes_restent_ignorees():
+    """Sans couverture_min, le comportement historique est inchange.
 
-    Une ligne n'est plus ecartee que si t_min et t_max manquent toutes les
-    deux. Mais rien ne signale encore les trous : les degres-jours sautent
-    les jours incomplets sans avertissement et le resultat a l'air complet.
-    Ce test devra echouer volontairement quand le controle de couverture
-    arrivera au jalon 3.
+    Remplace test_comportement_actuel_lacunes_a_corriger_j3 : le controle de
+    couverture est arrive, ce test fige maintenant le seul cas ou il ne joue
+    pas (couverture_min absent). Les jours incomplets sont ignores, sans signal.
     """
     s = _manquantes()[MRI]
-    # Aucune ligne n'a ses deux temperatures vides : 31 jours lus sur 31.
     assert len(s) == 31
-    # Le 1er mars (t_min -3,1, t_max vide) est garde : il compte a -2 et a 0.
-    assert ind.jours_de_gel(s, -2.0, *MARS_A_MAI) == 1
-    assert ind.jours_de_gel(s, 0.0, *MARS_A_MAI) == 4
-    # 72,6 - 19,16 (case vide) = 53,4. Avant la correction : 37,5, car les
-    # quatre lignes incompletes emportaient 15,89 mm de pluie.
     assert ind.cumul_precipitations(s, *MARS_A_MAI) == 53.4
-    # Base 0 : 203,4 au lieu de 218,6. Les 1er, 3, 4 et 5 mars sont sautes
-    # en silence, c'est le defaut que le controle de couverture traitera.
     assert ind.degres_jours(s, 0.0, None, *MARS_A_MAI) == 203.4
+
+
+def test_parts_renseignees_du_fichier_a_lacunes():
+    """MRI, mars : 31 jours. t_min vide 2 fois, t_max 2 fois, pluie 1 fois,
+    et 4 jours n'ont pas leurs deux temperatures (1, 3, 4 et 5 mars)."""
+    s = _manquantes()[MRI]
+    assert abs(ind.part_renseignee(s, ("t_min",), *MARS_A_MAI) - 29 / 31) < 1e-9
+    assert abs(ind.part_renseignee(s, ("t_max",), *MARS_A_MAI) - 29 / 31) < 1e-9
+    assert abs(ind.part_renseignee(s, ("precip",), *MARS_A_MAI) - 30 / 31) < 1e-9
+    assert abs(ind.part_renseignee(s, ("t_min", "t_max"), *MARS_A_MAI) - 27 / 31) < 1e-9
+
+
+def test_pluie_couverture_96_8_pour_cent():
+    """1 jour sans pluie sur 31 = 96,8 %. A 95 % le cumul est calcule, a 97 %
+    il devient None."""
+    s = _manquantes()[MRI]
+    assert ind.cumul_precipitations(s, *MARS_A_MAI, couverture_min=0.95) == 53.4
+    assert ind.cumul_precipitations(s, *MARS_A_MAI, couverture_min=0.97) is None
+
+
+def test_gel_et_echaudage_sous_la_couverture_renvoient_none():
+    """29 jours sur 31 ont une t_min (93,5 %) : calcule a 90 %, None a 95 %."""
+    s = _manquantes()[MRI]
+    assert ind.jours_de_gel(s, -2.0, *MARS_A_MAI, "<=", couverture_min=0.90) == 1
+    assert ind.jours_de_gel(s, -2.0, *MARS_A_MAI, "<=", couverture_min=0.95) is None
+    assert ind.jours_echaudage(s, 5.0, *MARS_A_MAI, ">", couverture_min=0.90) is not None
+    assert ind.jours_echaudage(s, 5.0, *MARS_A_MAI, ">", couverture_min=0.95) is None
+
+
+def test_bilan_sous_la_couverture_renvoie_trois_none():
+    """27 jours sur 31 ont les deux temperatures (87,1 %) : le bilan est
+    calcule a 80 %, et (None, None, None) a 90 %. La pluie, elle, est a 96,8 %."""
+    s = _manquantes()[MRI]
+    bilan, pluie, et0 = ind.bilan_hydrique(s, 49.2535, *MARS_A_MAI, couverture_min=0.80)
+    assert None not in (bilan, pluie, et0) and pluie == 53.4
+    assert ind.bilan_hydrique(s, 49.2535, *MARS_A_MAI, couverture_min=0.90) == (None, None, None)
+
+
+def test_pluie_du_bilan_egale_au_cumul():
+    """La pluie du bilan (53,4 = 72,6 - 19,16) est celle du cumul : la pluie
+    vide du 7 mars n'y entre pas. Attention : ce test ne detecterait pas un
+    retour de `or 0.0`, numeriquement equivalent a ignorer la case. Ce qui
+    protege un bilan trop sec, c'est la couverture (test precedent)."""
+    s = _manquantes()[MRI]
+    assert ind.bilan_hydrique(s, 49.2535, *MARS_A_MAI)[1] == 53.4
+
+
+def test_degres_jours_sous_la_couverture_renvoie_none():
+    s = _manquantes()[MRI]
+    assert ind.degres_jours(s, 0.0, None, *MARS_A_MAI, couverture_min=0.80) == 203.4
+    assert ind.degres_jours(s, 0.0, None, *MARS_A_MAI, couverture_min=0.90) is None
+
+
+def test_modele_sans_lacune_passe_la_couverture_totale():
+    """CMCC n'a aucune case vide : couverture 100 %, rien ne devient None."""
+    s = _manquantes()[CMCC]
+    assert ind.jours_de_gel(s, 0.0, *MARS_A_MAI, "<", couverture_min=1.0) == 0
+    assert ind.cumul_precipitations(s, *MARS_A_MAI, couverture_min=1.0) is not None
+
+
+def test_fenetre_non_couverte_donne_none_dans_les_faits():
+    """Juin a aout, fenetre mars a mai : sans controle le gel vaut 0 ; dans les
+    faits (couverture_min actif) il vaut None, pas 0."""
+    s = _ete()[MRI]
+    assert ind.jours_de_gel(s, -2.0, *MARS_A_MAI) == 0
+    faits = {nom: v for nom, v, *_ in ind.indicateurs_culture(s, "VIGNE", 49.2535, avertir=False)}
+    assert faits["gel"] is None
+
+
+def test_annee_non_calculable_ecartee_de_la_moyenne():
+    """2041 complete (4 jours de gel), 2042 avec 4 t_min vides sur 5 : 2042
+    passe sous la couverture et n'entre ni dans la moyenne ni dans nb_annees."""
+    serie = (_jours_mars(2041, [-3.0, -3.0, -3.0, -3.0, 5.0])
+             + _jours_mars(2042, [None, None, None, None, -3.0]))
+    valeur, n = ind.moyenne_sur_annees(
+        serie, lambda j: ind.jours_de_gel(j, -2.0, 3, 5, "<", couverture_min=0.8))
+    assert (valeur, n) == (4.0, 1)
+    valeur, n = ind.moyenne_sur_annees(
+        _jours_mars(2042, [None] * 5), lambda j: ind.jours_de_gel(j, -2.0, 3, 5, "<", 0.8))
+    assert (valeur, n) == (None, 0)
+
+
+def test_lecteur_garde_la_ligne_sans_aucune_temperature():
+    """Une ligne sans t_min ni t_max reste dans la serie, avec None : sans elle
+    on ne peut pas compter ce qui manque."""
+    with tempfile.TemporaryDirectory() as dossier:
+        chemin = os.path.join(dossier, "trou.csv")
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write("id_commune;date;id_horizon;id_modele;t_min;t_max;t_moy;precip\n")
+            f.write("51454;2049-03-01;PROJ_2041_2050;MRI_AGCM3_2_S;1.0;5.0;3.0;2.0\n")
+            f.write("51454;2049-03-02;PROJ_2041_2050;MRI_AGCM3_2_S;;;;\n")
+        s = ind.lire_csv_contrat(chemin)[MRI]
+    assert len(s) == 2
+    assert s[1]["t_min"] is None and s[1]["t_max"] is None and s[1]["precip"] is None
 
 
 def test_lire_json_sans_modele_leve_une_erreur():
