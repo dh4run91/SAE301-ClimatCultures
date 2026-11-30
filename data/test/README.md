@@ -151,11 +151,11 @@ l'ET0 ont besoin des deux et sautent le jour s'il en manque une.
 |---|---|---|---|
 | `precip` du 7 mars | **None** | une case vide ne devient jamais 0 | contrat, définitif |
 | `t_min` des 3 et 4 mars | **None** | idem | contrat, définitif |
-| jours lus | **31** | aucune ligne n'a ses deux températures vides | comportement actuel |
-| gel à −2 °C | **1** | le 1er mars garde sa `t_min` de −3,1 | comportement actuel |
-| gel à 0 °C | **4** | les 3 et 4 mars ne comptent pas, faute de `t_min` | comportement actuel |
-| cumul de pluie | **53,4 mm** | 72,6 − 19,16 | comportement actuel |
-| degrés-jours base 0 | **203,4** | 218,6 moins les 1er, 3, 4 et 5 mars, sautés | comportement actuel |
+| jours lus | **31** | aucune ligne n'a ses deux températures vides | sans contrôle de couverture |
+| gel à −2 °C | **1** | le 1er mars garde sa `t_min` de −3,1 | sans contrôle de couverture |
+| gel à 0 °C | **4** | les 3 et 4 mars ne comptent pas, faute de `t_min` | sans contrôle de couverture |
+| cumul de pluie | **53,4 mm** | 72,6 − 19,16 | sans contrôle de couverture |
+| degrés-jours base 0 | **203,4** | 218,6 moins les 1er, 3, 4 et 5 mars, sautés | sans contrôle de couverture |
 | gel à 0 °C chez CMCC | **0** | témoin sans lacune | contrat, définitif |
 
 Avant la correction du module, une seule température vide faisait jeter la
@@ -166,12 +166,47 @@ elles, et le seul jour sous −2 °C disparaissait sans signal.
 Les lignes « contrat » sont vérifiées par `test_valeur_manquante_jamais_lue_comme_zero`,
 `test_precipitation_vide_ignoree_dans_le_cumul`, `test_tmax_vide_tmin_valide_compte_pour_le_gel`,
 `test_tmin_vide_jamais_lue_comme_zero` et `test_modele_sans_lacune_intact`.
-Les lignes « comportement actuel » sont isolées dans
-`test_comportement_actuel_lacunes_a_corriger_j3`. Elles figent un défaut
-qui reste connu : les degrés-jours sautent les jours incomplets **sans
-avertissement**, et le résultat a l'air complet alors qu'il ne l'est pas.
-Ce test devra échouer volontairement quand le contrôle de couverture
-arrivera au jalon 3.
+Les lignes « sans contrôle de couverture » sont vérifiées par
+`test_sans_controle_les_lacunes_restent_ignorees` : c'est ce que donne le module
+quand on n'appelle pas la couverture (`couverture_min` absent).
+
+### Le contrôle de couverture
+
+Chaque indicateur accepte un paramètre `couverture_min`, entre 0 et 1. Si la
+part de jours renseignés dans la fenêtre passe **sous** ce seuil, il renvoie
+`None` (non calculable, jamais 0). Dans `indicateurs_culture`, le seuil vient
+de `COUVERTURE_MIN`, défini une seule fois dans `indicateurs.py`.
+
+Parts renseignées du fichier à lacunes (MRI, mars, 31 jours) :
+
+| Donnée | Jours renseignés | Part | Indicateurs concernés |
+|---|---|---|---|
+| `t_min` | 29 sur 31 | 93,5 % | gel |
+| `t_max` | 29 sur 31 | 93,5 % | échaudage, stress thermique |
+| `precip` | 30 sur 31 | 96,8 % | cumul de pluie, pluie du bilan |
+| `t_min` et `t_max` | 27 sur 31 | 87,1 % | degrés-jours, ET0 du bilan |
+
+CMCC n'a aucune case vide : toutes les parts valent 100 %.
+
+| Contrôle (MRI, mars) | `couverture_min` | Attendu |
+|---|---|---|
+| cumul de pluie | 0,95 | **53,4 mm** |
+| cumul de pluie | 0,97 | **None** |
+| gel à −2 °C | 0,90 | **1** |
+| gel à −2 °C | 0,95 | **None** |
+| degrés-jours base 0 | 0,80 | **203,4** |
+| degrés-jours base 0 | 0,90 | **None** |
+| bilan hydrique | 0,80 | calculé, pluie **53,4 mm** |
+| bilan hydrique | 0,90 | **(None, None, None)** |
+
+Un jour sans aucune température n'est plus jeté par le lecteur : il reste
+dans la série avec `None`, pour qu'on puisse compter ce qui manque.
+
+Limite : un jour absent du fichier (ligne manquante) n'est pas compté comme
+manquant. Seules les cases vides le sont.
+
+Le seuil `COUVERTURE_MIN` est provisoire, à confirmer ou à assumer comme choix
+d'équipe (voir l'issue).
 
 ### La fenêtre que la série ne couvre pas
 
