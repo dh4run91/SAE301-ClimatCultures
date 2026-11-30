@@ -35,20 +35,22 @@ SQL_REGION = (
 )
 
 # Requete 2 : le detail par modele, en etoile. Le seuil de maturite vient de
-# Dim_Culture, pas d'une constante du script.
-SQL_VIGNE_GDD = (
-    "SELECT c.nom AS commune, t.libelle AS horizon, m.nom_complet AS modele, "
-    "f.valeur, cu.gdd_maturite_cj AS seuil, "
-    "CASE WHEN f.valeur >= cu.gdd_maturite_cj THEN 'maturite atteinte' "
-    "ELSE 'maturite non atteinte' END AS verdict "
+# Dim_Culture, pas d'une constante du script. Le verdict reprend la regle et
+# les mots de indicateurs.verdict() : viable si gdd >= seuil, sinon insuffisant.
+SQL_GDD = (
+    "SELECT cu.id_culture, m.id_modele, f.valeur AS gdd, "
+    "cu.gdd_maturite_cj AS seuil, "
+    "f.valeur - cu.gdd_maturite_cj AS ecart_au_seuil, "
+    "CASE WHEN f.valeur >= cu.gdd_maturite_cj THEN 'viable' "
+    "ELSE 'insuffisant' END AS verdict "
     "FROM Fact_Indicateur f "
     "JOIN Dim_Commune c  ON c.id_commune  = f.id_commune "
     "JOIN Dim_Culture cu ON cu.id_culture = f.id_culture "
     "JOIN Dim_Temps   t  ON t.id_horizon  = f.id_horizon "
     "JOIN Dim_Modele  m  ON m.id_modele   = f.id_modele "
-    "WHERE f.id_culture = 'VIGNE' AND f.indicateur = 'gdd' "
-    "AND f.id_commune = %(id_commune)s AND f.id_horizon = %(id_horizon)s "
-    "ORDER BY f.valeur"
+    "WHERE f.indicateur = 'gdd' "
+    "AND c.id_commune = %(id_commune)s AND t.id_horizon = %(id_horizon)s "
+    "ORDER BY cu.id_culture DESC, f.valeur"   # VIGNE d'abord, c'est le cas qui compte
 )
 
 # Requete 3 : la valeur stockee, a comparer avec le comptage a la main.
@@ -80,13 +82,16 @@ def gel_a_la_main(chemin, seuil=-2.0, mois=(3, 4, 5)):
     """
     jours, egal = {}, 0
     with open(chemin, encoding="utf-8-sig", newline="") as f:
-        for l in csv.DictReader(f, delimiter=";"):
+        lecteur = csv.DictReader(f, delimiter=";")
+        for l in lecteur:
             modele = l["id_modele"].strip()
             jours.setdefault(modele, [])
             d = date.fromisoformat(l["date"].strip())
             t_min = l["t_min"].strip()
             if d.month in mois and t_min and float(t_min) < seuil:
-                jours[modele].append((d, float(t_min)))
+                # line_num : numero de la ligne dans le fichier, en-tete compris,
+                # pour la retrouver a l'oral dans un editeur.
+                jours[modele].append((d, float(t_min), lecteur.line_num))
             if d.month in mois and t_min and float(t_min) == seuil:
                 egal += 1
     return jours, egal
@@ -102,8 +107,8 @@ def main():
         curseur = connexion.cursor()
         curseur.execute(SQL_REGION, parametres)
         region = curseur.fetchall()
-        curseur.execute(SQL_VIGNE_GDD, parametres)
-        vigne = curseur.fetchall()
+        curseur.execute(SQL_GDD, parametres)
+        gdd = curseur.fetchall()
         curseur.execute(SQL_VIGNE_GEL, parametres)
         gel_base = dict(curseur.fetchall())
         curseur.execute("SELECT COUNT(*), SUM(valeur IS NULL) FROM Fact_Indicateur")
@@ -118,36 +123,60 @@ def main():
     gel_main, egal = gel_a_la_main(CSV_TEST)
 
     md = "# Restitution du sprint 1\n\n"
-    md += (f"Genere par `python restitution.py` le {date.today()}, a partir de la base "
-           f"remplie par `python faits.py --ecrire`.\n\n"
+    md += (f"Genere par `python restitution.py` le {date.today()}.\n\n"
+           f"**Route des chiffres** : lus dans la base MySQL locale (WampServer), "
+           f"remplie par `python faits.py --ecrire`, par trois requetes SQL ecrites "
+           f"dans `restitution.py`. Aucun chiffre de ce fichier n'est saisi a la main, "
+           f"sauf la verification de la section 3, qui relit le CSV.\n\n"
            f"Perimetre : une commune (Reims, `{COMMUNE_DEFAUT}`), un horizon "
            f"(`{HORIZON_DEFAUT}`, annee 2049 seule), deux modeles, deux cultures "
-           f"(`MAIS_GRAIN`, `VIGNE`).\n\n")
+           f"(`MAIS_GRAIN`, `VIGNE`), soit {nb_total} faits. C'est le perimetre "
+           f"voulu : seules ces deux cultures ont tous leurs seuils sources.\n\n")
 
     md += "## 1. Fourchette entre modeles, region Grand Est\n\n"
-    md += ("Requete sur la vue `V_Fourchette_Region`. La region n'est representee "
-           "ici que par Reims (`nb_communes` = 1) : la fourchette est donc "
-           "uniquement l'ecart entre les deux modeles.\n\n"
-           f"La vue porte `WHERE valeur IS NOT NULL` : elle agrege "
-           f"{nb_total - nb_null} faits sur les {nb_total} de la table. Les "
-           f"{nb_null} faits NULL sont les `gel_dormance` de la vigne, non "
-           f"calculables sur une seule annee (fenetre novembre-fevrier).\n\n")
+    md += ("Requete sur la vue `V_Fourchette_Region` (`sql/04-agregation-region.sql`). "
+           "La region n'est representee ici que par Reims (`nb_communes` = 1) : la "
+           "fourchette est donc uniquement l'ecart entre les deux modeles.\n\n")
     md += tableau_md(["region", "culture", "indicateur", "unite", "min", "max",
                       "ecart", "nb_communes", "nb_modeles"], region)
+    md += ("\n**Deux limites de la vue, a connaitre** (signalees, pas corrigees : "
+           "elles sont coherentes avec son role de fourchette regionale) :\n\n"
+           "- Elle groupe sans `id_modele` : on lit un min et un max, mais pas "
+           "quel modele donne lequel. L'identite des modeles est perdue par "
+           "construction. La section 2 la retrouve par une requete en etoile.\n"
+           f"- Elle porte `WHERE valeur IS NOT NULL` : elle ne voit que "
+           f"{nb_total - nb_null} faits sur {nb_total}. Les {nb_null} faits exclus "
+           f"sont les `gel_dormance` de la vigne, NULL parce que leur fenetre "
+           f"(novembre a fevrier) est a cheval sur deux annees et que la serie "
+           f"n'en couvre qu'une.\n")
 
     md += "\n## 2. La vigne : le verdict depend du modele\n\n"
     md += ("Requete en etoile : `Fact_Indicateur` jointe a `Dim_Commune`, "
            "`Dim_Culture`, `Dim_Temps` et `Dim_Modele`. Le seuil de maturite "
-           "vient de `Dim_Culture.gdd_maturite_cj`.\n\n")
-    md += tableau_md(["commune", "horizon", "modele", "degres-jours", "seuil",
-                      "verdict"], vigne)
+           "vient de `Dim_Culture.gdd_maturite_cj`. Verdict : viable si les "
+           "degres-jours atteignent le seuil, insuffisant sinon (meme regle que "
+           "`indicateurs.verdict`).\n\n")
+    md += tableau_md(["culture", "modele", "degres-jours", "seuil",
+                      "ecart au seuil", "verdict"],
+                     [(c, m, v, s, f"{e:+.1f}", vd) for c, m, v, s, e, vd in gdd])
+
+    vigne = [l for l in gdd if l[0] == "VIGNE"]
+    mais = [l for l in gdd if l[0] == "MAIS_GRAIN"]
     if len(vigne) == 2:
-        bas, haut = vigne[0], vigne[1]
-        md += (f"\nAvec {bas[2]}, la vigne reste a {bas[4] - bas[3]:.1f} degres-jours "
-               f"sous le seuil de {bas[4]}. Avec {haut[2]}, elle le depasse de "
-               f"{haut[3] - haut[4]:.1f}. Selon le modele retenu, la conclusion "
-               f"s'inverse. C'est ce que la fourchette sert a montrer : afficher un "
-               f"seul modele donnerait une fausse certitude.\n")
+        bas, haut = vigne   # tries par valeur croissante
+        md += (f"\nPour la vigne, {bas[1]} donne {bas[2]} degres-jours, soit "
+               f"{bas[4]:+.1f} par rapport au seuil de {bas[3]} : insuffisant. "
+               f"{haut[1]} donne {haut[2]}, soit {haut[4]:+.1f} : viable. "
+               f"**Le verdict s'inverse selon le modele**, et les deux modeles sont "
+               f"a {haut[2] - bas[2]:.1f} degres-jours l'un de l'autre. Ils ne sont "
+               f"pas proches : leur ecart est assez large pour enjamber le seuil. "
+               f"C'est ce qu'une fourchette entre modeles doit montrer : un chiffre "
+               f"unique aurait cache ce desaccord.\n")
+    if len(mais) == 2:
+        md += (f"\nLe mais, lui, est viable chez les deux modeles, a "
+               f"{min(l[4] for l in mais):+.1f} et {max(l[4] for l in mais):+.1f} "
+               f"degres-jours du seuil de {mais[0][3]} : ici le desaccord entre "
+               f"modeles ne change pas la conclusion.\n")
 
     md += "\n## 3. Verification a la main\n\n"
     md += ("Indicateur : jours de gel de la vigne au debourrement, mars a mai, "
@@ -155,14 +184,20 @@ def main():
            "`VIGNE` / `gel`).\n\n"
            "Le comptage ci-dessous relit le CSV `data/test/series-reims-2049-complete.csv` "
            "directement, sans passer par `indicateurs.py`. Pour le refaire sans "
-           "ordinateur : ouvrir le CSV, filtrer les mois 03 a 05, chercher les "
-           "t_min sous -2.\n\n")
+           "programme : ouvrir le CSV, filtrer les mois 03 a 05, chercher les "
+           "t_min (5e colonne) sous -2.\n\n")
     lignes_verif = []
     for modele in sorted(gel_main):
-        dates = ", ".join(f"{d.isoformat()} (t_min {t})" for d, t in gel_main[modele]) or "aucun"
+        dates = ", ".join(f"{d.isoformat()}, t_min {t}, ligne {n} du CSV"
+                          for d, t, n in gel_main[modele]) or "aucun"
         lignes_verif.append((modele, len(gel_main[modele]), dates, gel_base.get(modele)))
     md += tableau_md(["modele", "jours comptes a la main", "jours concernes",
                       "valeur en base"], lignes_verif)
+    md += ("\nPour montrer la ligne a l'oral, depuis la racine du projet :\n\n"
+           "```\n"
+           "findstr \"2049-03-01\" data\\test\\series-reims-2049-complete.csv   (Windows)\n"
+           "grep 2049-03-01 data/test/series-reims-2049-complete.csv           (Linux, macOS, Git Bash)\n"
+           "```\n")
     concorde = all(b is not None and float(b) == n for _, n, _, b in lignes_verif)
     if egal == 0:
         md += ("\nAucune t_min ne vaut exactement -2,0 sur la fenetre : le choix entre "
