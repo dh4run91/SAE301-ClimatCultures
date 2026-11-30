@@ -13,6 +13,7 @@ Lancement, depuis la racine du projet :
 
     python faits.py            calcule et affiche les lignes du jeu de test
     python faits.py --ecrire   les ecrit aussi en base (parametres dans .env)
+    python faits.py --sql      les ecrit dans sql/05-insertion-faits.sql
 """
 
 import os
@@ -100,27 +101,32 @@ def calculer_faits(id_commune, id_culture, id_horizon, series, latitude):
     return lignes
 
 
-def ecrire_faits(lignes):
-    """Ecrit les lignes dans Fact_Indicateur : DELETE puis INSERT.
+def connecter():
+    """Ouvre une connexion MySQL avec les parametres lus dans .env.
 
-    Le DELETE ne porte que sur les selections (commune, culture, horizon)
-    presentes dans les lignes. Tout se fait dans une seule transaction :
-    en cas d'erreur, rien n'est modifie. Renvoie le nombre de lignes ecrites.
-
-    Les parametres de connexion sont lus dans .env : DB_HOST, DB_USER,
-    DB_PASSWORD, DB_NAME.
+    Variables attendues : DB_HOST, DB_USER, DB_PASSWORD, DB_NAME.
     """
     # Imports ici et pas en tete de fichier : les tests tournent sans eux.
     import mysql.connector
     from dotenv import load_dotenv
 
     load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
-    connexion = mysql.connector.connect(
+    return mysql.connector.connect(
         host=os.environ["DB_HOST"],
         user=os.environ["DB_USER"],
         password=os.environ["DB_PASSWORD"],
         database=os.environ["DB_NAME"],
     )
+
+
+def ecrire_faits(lignes):
+    """Ecrit les lignes dans Fact_Indicateur : DELETE puis INSERT.
+
+    Le DELETE ne porte que sur les selections (commune, culture, horizon)
+    presentes dans les lignes. Tout se fait dans une seule transaction :
+    en cas d'erreur, rien n'est modifie. Renvoie le nombre de lignes ecrites.
+    """
+    connexion = connecter()
     try:
         curseur = connexion.cursor()
         selections = {(l["id_commune"], l["id_culture"], l["id_horizon"]) for l in lignes}
@@ -135,6 +141,57 @@ def ecrire_faits(lignes):
         raise
     finally:
         connexion.close()
+    return len(lignes)
+
+
+def litteral_sql(v):
+    """Ecrit une valeur Python comme litteral SQL.
+
+    None devient NULL, jamais 'None' ni 0. Les nombres sont ecrits tels que
+    le connecteur les enverrait (repr), MySQL arrondit ensuite a DECIMAL(10,2)
+    comme pour --ecrire.
+    """
+    if v is None:
+        return "NULL"
+    if isinstance(v, date):
+        return f"'{v.isoformat()}'"
+    if isinstance(v, (int, float)):
+        return repr(v)
+    texte = str(v).replace("\\", "\\\\").replace("'", "''")
+    return f"'{texte}'"
+
+
+def exporter_sql(lignes, chemin):
+    """Ecrit dans un fichier les DELETE puis les INSERT des lignes.
+
+    Sert au deploiement sur AlwaysData, qui refuse les connexions MySQL
+    distantes : le fichier se charge dans phpMyAdmin. Le DELETE en tete le
+    rend rejouable. Renvoie le nombre d'INSERT ecrits.
+    """
+    colonnes = ("id_commune", "id_culture", "id_horizon", "id_modele", "indicateur",
+                "valeur", "unite", "nb_annees", "date_calcul")
+    selections = sorted({(l["id_commune"], l["id_culture"], l["id_horizon"]) for l in lignes})
+
+    with open(chemin, "w", encoding="utf-8", newline="\n") as f:
+        f.write("-- =====================================================================\n"
+                "-- SAE 3.01 « Climat & Cultures » - equipe 9\n"
+                "-- Insertion des faits. Fichier genere par : python faits.py --sql\n"
+                "-- Ne pas modifier a la main : relancer la commande.\n"
+                "--\n"
+                "-- A executer apres 01, 02, 03 et 04. Rejouable : le DELETE efface\n"
+                "-- d'abord les faits des memes selections.\n"
+                "-- NULL = non calculable, jamais 0 par defaut.\n"
+                "-- =====================================================================\n\n"
+                "SET NAMES utf8mb4;\n\nSTART TRANSACTION;\n\n")
+        for id_commune, id_culture, id_horizon in selections:
+            f.write(f"DELETE FROM Fact_Indicateur WHERE id_commune = {litteral_sql(id_commune)} "
+                    f"AND id_culture = {litteral_sql(id_culture)} "
+                    f"AND id_horizon = {litteral_sql(id_horizon)};\n")
+        f.write("\nINSERT INTO Fact_Indicateur\n"
+                f"  ({', '.join(colonnes)})\nVALUES\n")
+        valeurs = ["  (" + ", ".join(litteral_sql(l[c]) for c in colonnes) + ")"
+                   for l in lignes]
+        f.write(",\n".join(valeurs) + ";\n\nCOMMIT;\n")
     return len(lignes)
 
 
@@ -158,10 +215,16 @@ def main():
     print()
     print(f"{len(lignes)} lignes calculees, date_calcul {date.today()}.")
 
-    if "--ecrire" in sys.argv[1:]:
+    options = sys.argv[1:]
+    if "--sql" in options:
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "sql", "05-insertion-faits.sql")
+        print(f"{exporter_sql(lignes, chemin)} INSERT ecrits dans {chemin}.")
+    if "--ecrire" in options:
         print(f"{ecrire_faits(lignes)} lignes ecrites dans Fact_Indicateur.")
-    else:
+    if not options:
         print("Rien n est ecrit en base. Pour ecrire : python faits.py --ecrire")
+        print("Pour produire le fichier SQL : python faits.py --sql")
     return 0
 
 
