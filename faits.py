@@ -162,24 +162,30 @@ def litteral_sql(v):
 
 
 def exporter_sql(lignes, chemin):
-    """Ecrit dans un fichier les DELETE puis les INSERT des lignes.
+    """Ecrit dans un fichier les DELETE puis un INSERT par ligne de faits.
 
     Sert au deploiement sur AlwaysData, qui refuse les connexions MySQL
-    distantes : le fichier se charge dans phpMyAdmin. Le DELETE en tete le
-    rend rejouable. Renvoie le nombre d'INSERT ecrits.
+    distantes : le fichier se charge dans phpMyAdmin. Les lignes sont celles
+    de calculer_faits, comme pour --ecrire : aucun calcul n'est refait ici.
+    Le DELETE en tete rend le fichier rejouable, comme dans ecrire_faits.
+    Renvoie le nombre d'INSERT ecrits.
     """
     colonnes = ("id_commune", "id_culture", "id_horizon", "id_modele", "indicateur",
                 "valeur", "unite", "nb_annees", "date_calcul")
+    # Memes selections (commune, culture, horizon) que le DELETE d'ecrire_faits.
     selections = sorted({(l["id_commune"], l["id_culture"], l["id_horizon"]) for l in lignes})
 
     with open(chemin, "w", encoding="utf-8", newline="\n") as f:
         f.write("-- =====================================================================\n"
                 "-- SAE 3.01 « Climat & Cultures » - equipe 9\n"
-                "-- Insertion des faits. Fichier genere par : python faits.py --sql\n"
+                "-- Insertion des faits dans Fact_Indicateur.\n"
+                "--\n"
+                f"-- Genere le {date.today().isoformat()} par : python faits.py --sql\n"
                 "-- Ne pas modifier a la main : relancer la commande.\n"
                 "--\n"
-                "-- A executer apres 01, 02, 03 et 04. Rejouable : le DELETE efface\n"
-                "-- d'abord les faits des memes selections.\n"
+                "-- Ordre de chargement : 01-creation-base.sql, 02-insertion-dimensions.sql,\n"
+                "-- 03-tables-rgpd.sql, 04-agregation-region.sql, puis ce fichier.\n"
+                "-- Rejouable : le DELETE efface d'abord les faits des memes selections.\n"
                 "-- NULL = non calculable, jamais 0 par defaut.\n"
                 "-- =====================================================================\n\n"
                 "SET NAMES utf8mb4;\n\nSTART TRANSACTION;\n\n")
@@ -187,11 +193,12 @@ def exporter_sql(lignes, chemin):
             f.write(f"DELETE FROM Fact_Indicateur WHERE id_commune = {litteral_sql(id_commune)} "
                     f"AND id_culture = {litteral_sql(id_culture)} "
                     f"AND id_horizon = {litteral_sql(id_horizon)};\n")
-        f.write("\nINSERT INTO Fact_Indicateur\n"
-                f"  ({', '.join(colonnes)})\nVALUES\n")
-        valeurs = ["  (" + ", ".join(litteral_sql(l[c]) for c in colonnes) + ")"
-                   for l in lignes]
-        f.write(",\n".join(valeurs) + ";\n\nCOMMIT;\n")
+        f.write("\n")
+        # Un INSERT par fait : une ligne du fichier = une ligne de la table.
+        for l in lignes:
+            valeurs = ", ".join(litteral_sql(l[c]) for c in colonnes)
+            f.write(f"INSERT INTO Fact_Indicateur ({', '.join(colonnes)}) VALUES ({valeurs});\n")
+        f.write("\nCOMMIT;\n")
     return len(lignes)
 
 
