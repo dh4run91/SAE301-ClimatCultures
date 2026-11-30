@@ -29,12 +29,16 @@ importé.
 
 ## Charger la base
 
+Créer d'abord une base vide en utf8mb4 : aucun script ne contient
+`CREATE DATABASE` ni `USE`.
+
 L'ordre n'est pas interchangeable :
 
 1. `sql/01-creation-base.sql`
 2. `sql/02-insertion-dimensions.sql`
 3. `sql/03-tables-rgpd.sql`
 4. `sql/04-agregation-region.sql`
+5. `sql/05-insertion-faits.sql`
 
 Comptages attendus après chargement : 16 communes réparties sur 10 régions,
 10 cultures, 2 horizons, 2 modèles, 17 fenêtres de calcul.
@@ -45,7 +49,7 @@ Comptages attendus après chargement : 16 communes réparties sur 10 régions,
 python test/test_indicateurs.py
 ```
 
-Sortie attendue : `24 / 24 tests reussis`.
+Sortie attendue : un bilan `N / N tests reussis`, les deux nombres égaux.
 
 Le fichier a son propre lanceur : pytest n'est pas nécessaire, il n'y a rien
 à installer. `pytest test/` échoue à la collecte à cause de
