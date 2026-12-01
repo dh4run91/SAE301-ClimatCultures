@@ -3,7 +3,7 @@
 > **SAÉ 3.01 « Climat & Cultures »** — une fiche par revue (J3 et J4). À conserver dans le dépôt Git.
  
 - **Période :** du 13 au 30 novembre 2026
-- **Présents :** `le 1/12/2026`
+- **Date de la revue :** 1/12/2026
  Équipe : pôle DATA, Sebastien MARDAUS, Rakul PARIMELALAGAN, Dharun SINOUVASSANE ;
 pôle DEV, Sabiledine BOUAFIA, Adrien CREPIEUX, Remy CHAMBI LEBLANC.
  
@@ -50,12 +50,12 @@ Sources de cette fiche : l'historique du dépôt (`git log --since=2026-11-13`, 
 - Ce qui a été montré :
   - DATA : chargement des cinq scripts SQL sur AlwaysData et contrôle des sept comptages (16 communes sur 10 régions, 10 cultures, 2 horizons, 2 modèles, 17 fenêtres, 26 faits) ; `python faits.py`, 26 lignes ; `python restitution.py`, fourchette entre modèles lue dans `V_Fourchette_Region` ; vérification à la main du gel de la vigne à -2 °C sur mars-mai, 1 jour chez MRI_AGCM3_2_S contre 0 chez CMCC_CM2_VHR4, ligne 120 de `data/test/series-reims-2049-complete.csv`, le 2049-03-01 à -3,1 °C.
   - DEV : parcours accueil → sélection commune × culture → résultats sur le MVP en ligne ; comparaison de la référence 2011-2020 et de la projection 2041-2050 pour les deux modèles ; graphiques Chart.js ; vérification que la sélection écrit bien dans `Fact_Indicateur`.
-- Retour / remarques : `Points soulevés en interne par l'équipe avant la revue : le périmètre du jeu de démonstration, une commune et deux cultures pour 26 faits, alors que
+- Retour / remarques : Points soulevés en interne par l'équipe avant la revue : le périmètre du jeu de démonstration, une commune et deux cultures pour 26 faits, alors que
 l'application calcule à la demande pour les 16 communes et écrit les faits à
 chaque sélection ; et les deux cultures non calculables, le blé tendre et le
 tournesol, dont les seuils ne sont pas tous sourcés, pour lesquelles nous
 avons choisi d'afficher « validation DATA en cours » plutôt qu'un verdict
-invérifiable. Les trois lignes concernées restent ouvertes dansdata/sources-seuils.csv.`
+invérifiable. Les trois lignes concernées restent ouvertes dans `data/sources-seuils.csv`.
 ## 4. Obstacles & décisions
 - Obstacles rencontrés :
   - Régression de fusion du 25/11 (voir section 2), détectée et corrigée sur une branche dédiée.
