@@ -15,6 +15,11 @@ un quart de CPU) refuse les connexions MySQL depuis un poste extérieur.
 charge par **phpMyAdmin**, onglet Importer. C'est pour ça que
 `sql/05-insertion-faits.sql` existe.
 
+Cette contrainte vise un client extérieur au serveur. L'application tourne
+sur AlwaysData, sa connexion est donc locale et `faits.ecrire_faits`
+fonctionne depuis elle. `sql/05` amorce la table depuis un poste,
+l'application l'alimente ensuite.
+
 **Les majuscules des noms de tables sont obligatoires.** AlwaysData tourne
 sous Linux, où MySQL distingue la casse des noms de tables. Écrire
 `Fact_Indicateur`, jamais `fact_indicateur`. Une requête qui marche en local
@@ -148,8 +153,12 @@ couvrent que :
   seuils sont sourcés ;
 - les deux modèles, `MRI_AGCM3_2_S` et `CMCC_CM2_VHR4`.
 
-D'où 26 faits, pas plus. L'horizon `REF_2011_2020` existe dans `Dim_Temps`
-mais n'a **aucun** fait.
+D'où 26 faits au premier chargement. L'application écrit ensuite les faits
+à chaque sélection, y compris pour les autres communes et pour l'horizon
+`REF_2011_2020`. Le compte augmente avec l'usage, voir la section 8.
+
+L'horizon `REF_2011_2020` existe dans `Dim_Temps` mais n'a **aucun** fait
+au premier chargement.
 
 **Deux faits valent `NULL`, et c'est volontaire.** Le `gel_dormance` de la
 vigne se calcule de novembre à février, à cheval sur deux années civiles.
@@ -168,18 +177,21 @@ Jamais 0, jamais une case vide.** Zéro jour de gel est un résultat réel ;
 
 ## 7. Les deux requêtes de la page
 
-### LES LISTES DÉROULANTES DOIVENT VENIR DE LA PREMIÈRE REQUÊTE. PAS DE `Dim_Commune`, PAS DE `Dim_Culture`.
+### Les listes déroulantes
 
-Si la liste vient de `Dim_Commune`, l'utilisateur voit 16 communes, en
-choisit une sans faits, et tombe sur un écran vide. Ce n'est pas un bug de
-la base : seules les combinaisons présentes dans `Fact_Indicateur` ont des
-données. Même règle pour l'horizon : ne proposer que `PROJ_2041_2050`, pas
-`REF_2011_2020`.
+L'application propose les 16 communes de `Dim_Commune` et les 4 cultures du
+périmètre MVP de `Dim_Culture`. C'est correct avec l'architecture retenue :
+les faits sont calculés et écrits à la sélection, donc une commune absente
+de `Fact_Indicateur` fonctionne quand même.
 
-**Requête 1, les listes déroulantes.** Renvoie 2 lignes aujourd'hui.
+La requête ci-dessous sert à savoir ce qui est déjà en base, pour une
+restitution ou un contrôle. Elle n'alimente pas les listes.
+
+**Requête 1, ce qui est déjà en base.** Renvoie 2 lignes juste après le
+chargement de `sql/05`.
 
 ```sql
--- Les listes deroulantes. Renvoie 2 lignes aujourd'hui.
+-- Ce qui est deja en base. Renvoie 2 lignes juste apres le chargement de sql/05.
 SELECT DISTINCT f.id_commune, c.nom AS nom_commune,
                 f.id_culture, k.nom AS nom_culture
 FROM Fact_Indicateur f
@@ -210,3 +222,24 @@ Pour la vigne, la ligne `gel_dormance` revient avec `mri`, `cmcc` et
 Les noms de colonnes exacts : le nom d'une commune et celui d'une culture
 sont dans la colonne `nom`, pas `nom_commune` ni `nom_culture`. Ces deux
 noms n'existent que comme alias dans la requête 1.
+
+---
+
+## 8. Après la mise en service : la table des faits grandit
+
+`sql/05-insertion-faits.sql` ne fait qu'amorcer `Fact_Indicateur`. Il charge
+les 26 faits de référence de Reims.
+
+Ensuite, l'application alimente la table à la demande. À chaque sélection,
+elle calcule les indicateurs et les écrit avec `faits.ecrire_faits`. C'est
+l'architecture prévue par l'issue #80 : écrire les faits à chaque sélection.
+
+Le nombre de lignes de `Fact_Indicateur` augmente donc avec l'usage. Le
+compte de 26 attendu en section 4 ne vaut que juste après le chargement de
+`sql/05`. Une centaine de lignes après quelques sélections, c'est normal.
+
+Une même sélection rejouée ne crée pas de doublon. `faits.ecrire_faits` fait
+d'abord un `DELETE` ciblé sur la sélection (commune, culture, horizon), puis
+ses `INSERT`, dans une seule transaction. Recharger `sql/05` fonctionne de la
+même façon : il ne remplace que les faits de Reims et laisse les autres
+sélections en place.

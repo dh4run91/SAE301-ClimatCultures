@@ -157,6 +157,30 @@ l'indicateur n'a pas pu être calculé. Exemple dans la base actuelle : le
 cheval sur deux années civiles, alors que la moyenne du module se fait par
 année civile.
 
+**Données manquantes : deux contrôles se superposent.** Une série peut
+avoir des jours sans valeur. Deux règles décident alors si l'indicateur est
+calculable.
+
+| Ordre | Règle | Où | L'indicateur vaut `None` si |
+|---|---|---|---|
+| 1 | `COUVERTURE_MIN = 0.8` | `indicateurs.py`, pôle DATA | moins de 80 % des jours de la fenêtre sont renseignés |
+| 2 | `proteger_manquants` | `dev/analyse.py`, pôle DEV | un seul jour de la fenêtre a un champ requis vide |
+
+Le contrôle DEV s'applique après celui de DATA. Il est plus strict, donc
+c'est lui qui fait foi dans l'application. Dans l'application,
+`COUVERTURE_MIN` n'a plus d'effet.
+
+Le seuil de 80 % est un choix d'équipe, plus strict que l'OMM en volume.
+WMO-No. 1203 (2017), section 4.4.1, écarte une valeur mensuelle à partir de
+11 jours manquants, soit environ 68 % de couverture sur un mois de 31 jours.
+Le commentaire au-dessus de `COUVERTURE_MIN` dans `indicateurs.py` donne les
+limites de cette règle.
+
+Les deux contrôles suivent le même principe : une valeur manquante ne vaut
+jamais 0. Elle vaut `None` dans le module et `NULL` en base, et s'affiche
+« non calculable ». Garder un seul contrôle, ou les deux, est une décision
+d'équipe prévue au jalon 4.
+
 La question de savoir qui construit `serie` reste ouverte (issue #88).
 
 ---
@@ -171,6 +195,7 @@ de l'équipe.
 |---|---|---|
 | 1 | 02/11/2026 | version initiale (date citée dans `sql/02-insertion-dimensions.sql`) |
 | 2 | 30/11/2026 | section 5 : signatures réelles des fonctions, format du retour, affichage d'une valeur `NULL` |
+| 3 | 01/12/2026 | section 5 : les deux contrôles des données manquantes, leur ordre, celui qui fait foi |
 
 | Équipier | Pôle | Date | Accord |
 |---|---|---|---|
