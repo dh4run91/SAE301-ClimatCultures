@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<section class="panel error"><p class="eyebrow">ANALYSE INDISPONIBLE</p><h1>Impossible de continuer</h1><p>{{ message }}</p><a class="button" href="{{ url_for('selection', commune=commune|default(''), culture=culture|default('')) }}">← Retour à la sélection</a></section>{% endblock %}
