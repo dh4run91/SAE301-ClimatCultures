@@ -71,7 +71,15 @@ invérifiable. Les trois lignes concernées restent ouvertes dans `data/sources-
   - Limiter le MVP aux trois écrans demandés et utiliser le terme « projection climatique », avec attribution à Open-Meteo.
 ## 5. Indicateurs
 - Avancement vs prévu : DATA, #80, #77 et #75 terminés, restitution et requête en étoile livrées sur données réelles, contrôle de couverture ajouté en plus (#95). DEV, #86, #87 et #88 implémentés. #89 : base importée, application déployée et accessible à `https://saeclimatcultures.alwaysdata.net/`.
--  Usage IA sur le sprint : voir `docs/JOURNAL-IA.md`. Budget de l'équipe : 15 dollars sur le compte API fourni, dont seul un test de clé est mesuré (56 tokens). La quasi-totalité des usages est passée par claude.ai, qui n'expose pas les tokens : **non mesurable en tokens**. Côté DEV, ChatGPT a également été utilisé pour la génération du squelette Flask, des interfaces, de l'intégration et des tests, ainsi que l'aide au déploiement ; consommation non mesurée, à reporter dans le journal IA.
+-  Usage IA sur le sprint : chaque équipier dépose son journal individuel,
+  conformément à la consigne du jalon 3, le journal d'équipe n'étant plus
+  accepté. Budget de l'équipe : 15 dollars sur le compte API fourni, dont seul
+  un test de clé est mesuré (56 tokens). La quasi-totalité des usages est
+  passée par claude.ai, qui n'expose pas les tokens : **non mesurable en
+  tokens**. Côté DEV, ChatGPT a également été utilisé pour la génération du
+  squelette Flask, des interfaces, de l'intégration et des tests, ainsi que
+  l'aide au déploiement ; consommation non mesurée, à reporter dans les
+  journaux individuels.
 ## 6. Plan du prochain sprint
 - Priorités :
   - DATA : obtenir des séries pour d'autres communes et pour l'horizon de référence ; trancher les seuils du blé et du tournesol ; calculer les fenêtres à cheval sur deux années par campagne agricole.
