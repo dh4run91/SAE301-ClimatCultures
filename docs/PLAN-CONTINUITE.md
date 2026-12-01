@@ -21,7 +21,7 @@ Il est à relire à chaque jalon.
 | DATA | Dharun SINOUVASSANE | `dh4run91` | Rangement du dépôt, contrôle de couverture des données | Sebastien MARDAUS |
 | DEV | Sabiledine BOUAFIA | `X-EVENT` | Client API Open-Meteo | Adrien CREPIEUX |
 | DEV | Adrien CREPIEUX | `ThunderJoy61` | Application Flask, intégration du module DATA | Sabiledine BOUAFIA |
-| DEV | Remy CHAMBI LEBLANC | `[compte à renseigner]` | `[rôle à renseigner]` | `[à renseigner]` |
+| DEV | Remy CHAMBI LEBLANC | aucun commit à ce jour | rôle à définir au sprint 2 | Adrien CREPIEUX |
 
 **Participation observée sur le sprint 1**, du 13/11 au 01/12, mesurée dans
 l'historique Git :
