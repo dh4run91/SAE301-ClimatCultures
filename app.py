@@ -1,0 +1,74 @@
+from pathlib import Path
+from dotenv import load_dotenv
+from flask import Flask, render_template, request, redirect, url_for
+import faits
+from dev import database, analyse
+
+load_dotenv(Path(__file__).resolve().parent / '.env')
+app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 4096
+LABELS = {'gdd':'Cumul thermique (GDD)', 'gel':'Jours de gel', 'gel_dormance':'Gel en dormance',
+          'echaudage':'Jours d’échaudage', 'stress_thermique':'Stress thermique',
+          'bilan_hydrique':'Bilan hydrique', 'precipitations':'Précipitations', 'et0_hargreaves':'Évapotranspiration estimée'}
+
+
+def presentation(lignes, seuil):
+    groupes = {}
+    for f in lignes:
+        g = groupes.setdefault(f['indicateur'], {'nom':LABELS.get(f['indicateur'], f['indicateur']), 'unite':f['unite'], 'periodes':{}})
+        p = g['periodes'].setdefault(f['id_horizon'], {'libelle':f['libelle'], 'modeles':[]})
+        v = float(f['valeur']) if f['valeur'] is not None else None
+        p['modeles'].append({'nom':f['id_modele'], 'valeur':v, 'annees':f['nb_annees']})
+    for g in groupes.values():
+        for p in g['periodes'].values():
+            vals = [m['valeur'] for m in p['modeles'] if m['valeur'] is not None]
+            p['fourchette'] = (min(vals), max(vals)) if len(vals)==2 else None
+    verdicts = {}
+    for h,p in groupes.get('gdd',{}).get('periodes',{}).items():
+        valeurs = [m['valeur'] for m in p['modeles']]
+        verdicts[h] = 'Non calculable' if seuil is None or len(valeurs)!=2 or None in valeurs else ('Seuil atteint dans les deux modèles' if min(valeurs)>=seuil else 'Seuil non atteint dans les deux modèles' if max(valeurs)<seuil else 'Résultat divergent selon le modèle')
+    return groupes, verdicts
+
+
+@app.route('/')
+def accueil():
+    return render_template('accueil.html')
+
+
+@app.route('/analyser')
+def selection():
+    try:
+        communes, cultures = database.selections()
+    except Exception:
+        return render_template('erreur.html', message='La base de données est momentanément inaccessible.'), 503
+    return render_template('analyser.html', communes=communes, cultures=cultures,
+        disponibles=faits.CULTURES_TRAITEES, commune=request.args.get('commune',''), culture=request.args.get('culture',''))
+
+
+@app.route('/evaluation', methods=['GET','POST'])
+def evaluation():
+    if request.method == 'GET':
+        return redirect(url_for('selection'))
+    code = request.form.get('commune','').strip()
+    cid = request.form.get('culture','').strip()
+    def erreur(message, status):
+        return render_template('erreur.html', message=message, commune=code, culture=cid), status
+    if len(code)!=5 or not code.isalnum() or not cid or len(cid)>20:
+        return erreur('Sélectionnez une commune et une culture valides.',400)
+    try:
+        ville, culture = database.selection(code,cid)
+        if not ville or not culture:
+            return erreur('Commune ou culture inconnue.',404)
+        if cid not in faits.CULTURES_TRAITEES:
+            return erreur('Les seuils de cette culture sont encore en cours de validation par le pôle DATA.',422)
+        lignes = analyse.analyser(ville,culture)
+        groupes, verdicts = presentation(lignes,culture['gdd_maturite_cj'])
+        return render_template('evaluation.html', ville=ville, culture=culture, groupes=groupes, verdicts=verdicts)
+    except Exception as exc:
+        # Ne jamais journaliser une URL API ou des identifiants.
+        app.logger.warning('Analyse impossible (%s)', type(exc).__name__)
+        return erreur('Analyse momentanément impossible. Vérifiez la disponibilité de la base et du service climatique, puis réessayez.',503)
+
+
+if __name__ == '__main__':
+    app.run()
