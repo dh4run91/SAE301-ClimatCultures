@@ -2,12 +2,14 @@ import os
 import json
 import time
 import hashlib
+import tempfile
+from pathlib import Path
 import requests
 from dotenv import load_dotenv
 
 load_dotenv()
 
-CACHE_DIR = os.path.join("data", "cache")
+CACHE_DIR = str(Path(__file__).resolve().parents[1] / "data" / "cache")
 MODELES_CONTRAT = ("MRI_AGCM3_2_S", "CMCC_CM2_VHR4")
 HORIZONS_CONTRAT = ("REF_2011_2020", "PROJ_2041_2050")
 
@@ -50,8 +52,11 @@ def _appeler_openmeteo(latitude: float, longitude: float, start_date: str, end_d
 
     fichier_cache = _chemin_cache(params)
     if os.path.exists(fichier_cache):
-        with open(fichier_cache, "r", encoding="utf-8") as f:
-            return json.load(f)
+        try:
+            with open(fichier_cache, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            pass
 
     api_key = os.getenv("OPENMETEO_API_KEY")
     base_url = "https://customer-climate-api.open-meteo.com/v1/climate" if api_key else "https://climate-api.open-meteo.com/v1/climate"
@@ -76,10 +81,22 @@ def _appeler_openmeteo(latitude: float, longitude: float, start_date: str, end_d
             break
 
         except requests.exceptions.RequestException as e:
-            raise RuntimeError(f"Erreur réseau avec l'API Open-Meteo : {e}")
+            raise RuntimeError("Open-Meteo indisponible ou requête refusée.") from None
 
-    with open(fichier_cache, "w", encoding="utf-8") as f:
+    # Écriture atomique et cache borné à 8 Mo (par processus).
+    if not data.get("daily", {}).get("time"):
+        raise RuntimeError("Réponse climatique vide")
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=CACHE_DIR, delete=False) as f:
         json.dump(data, f, ensure_ascii=False)
+        temporaire = f.name
+    os.replace(temporaire, fichier_cache)
+    fichiers = sorted(Path(CACHE_DIR).glob("*.json"), key=lambda p: p.stat().st_mtime)
+    total = sum(p.stat().st_size for p in fichiers)
+    for p in fichiers:
+        if total <= 8 * 1024 * 1024:
+            break
+        total -= p.stat().st_size
+        p.unlink(missing_ok=True)
 
     return data
 
