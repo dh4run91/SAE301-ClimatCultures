@@ -70,7 +70,9 @@ Les deux Must have du jalon 3 sont **partiellement** levés. `faits.py` porte d�
 | Tournesol | `seuil_gel_c` | -1, non sourcé | -2 °C au stade cotylédonaire | Agridea, fiche Tournesol (février 2007) | indéterminé, repli strict |
 | Tournesol | `seuil_stress_thermique_c` | 34, à revoir | 31 °C à l'anthèse | Debaeke et al., INRAE, OCL 2017 | `>` strict |
 
-**Ce qui reste ouvert.** La fenêtre `gdd` du blé (octobre à juillet) passe le 31 décembre : `faits.py` l'écrit NULL, car la moyenne groupe par année civile. Le blé est donc calculé sur le gel, l'échaudage et le bilan hydrique, mais pas sur le verdict « viable / insuffisant ». La levée passe par le groupement par année agricole, déjà identifié pour `gel_dormance` de la vigne. Autres réserves : 2800 est le stade grain pâteux, pas la maturité complète ; le cumul AgriClim part du semis (15/10 ou 15/11), le nôtre du 1er octobre ; les citations Agridea et Debaeke ont été relues le 03/12/2026 ; Terres Inovia donne 33 à 35 °C pour la chaleur du tournesol, plus haut que 31.
+**Ce qui a changé depuis.** L'année agricole (#102) est fusionnée : la fenêtre `gdd` du blé (octobre à juillet) est calculée par campagne complète. Sur Reims, dix ans, le blé donne 9 campagnes (2934 et 2915 °C·j en 2011-2020, 3291 et 3347 en 2041-2050, soit « viable » partout), et le tournesol 10 années. Sur une seule année, le GDD du blé reste n/c, faute de campagne complète.
+
+**Réserves.** 2800 correspond au stade grain pâteux, pas à la maturité complète, alors que la fenêtre court jusqu'à fin juillet : le verdict « viable » est donc facile à atteindre, à discuter avec le pôle DATA. Le cumul AgriClim part du semis (15/10 ou 15/11), le nôtre du 1er octobre. Beauvais et al. (2019) retiennent un écrêtage à 28 °C, AgriClim 25 °C. Le lien AgriClim était en 404 le 03/12/2026 (site en maintenance) : les lignes du blé sont à revérifier par un second équipier. Les citations Agridea et Debaeke ont été relues le 03/12/2026. Terres Inovia donne 33 à 35 °C pour la chaleur du tournesol, plus haut que 31. Pour le gel du tournesol, la source est la plus fragile (Agridea 2007, -2 °C au stade cotylédonaire).
 
 ---
 
