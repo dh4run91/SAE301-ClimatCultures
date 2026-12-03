@@ -61,10 +61,10 @@ def calculer_faits(id_commune, id_culture, id_horizon, series, latitude):
     l'indicateur calcule annee par annee, nb_annees le nombre d'annees
     moyennees.
 
-    Un indicateur dont la fenetre traverse le 31 decembre (mois_debut >
-    mois_fin dans FENETRES) recoit valeur None et nb_annees None, quel que
-    soit le nombre d'annees de la serie : il n'est pas calculable. Il n'est
-    jamais ecrit 0.
+    Un indicateur non calculable (valeur None) recoit aussi nb_annees None,
+    la ou le module renvoie 0. Il n'est jamais ecrit 0. Une fenetre qui
+    traverse le 31 decembre est moyennee par campagne complete : sur une
+    seule annee civile il n'y en a aucune, la valeur est donc None.
     """
     if id_culture not in CULTURES_TRAITEES:
         raise ValueError(f"{id_culture} : culture non traitee. "
@@ -74,18 +74,12 @@ def calculer_faits(id_commune, id_culture, id_horizon, series, latitude):
     for id_modele, serie in series.items():
         for nom, valeur, unite, nb_annees in ind.indicateurs_culture(
                 serie, id_culture, latitude, avertir=False):
-            # Pluie et ET0 sont calculees sur la fenetre du bilan hydrique.
-            cle = "bilan_hydrique" if nom in ("precipitations", "et0_hargreaves") else nom
-            debut, fin, _ = ind.FENETRES[(id_culture, cle)]
-
-            # Fenetre a cheval sur deux annees : la moyenne du module groupe
-            # par annee civile (par_annee), donc chaque hiver serait coupe au
-            # 31 decembre et la moyenne porterait sur des demi-hivers. Sur une
-            # seule annee, elle renverrait un 0 trompeur. On ecrit NULL.
-            # Limite a lever quand la moyenne groupera par annee agricole et
-            # non plus par annee civile.
-            if debut > fin:
-                valeur, nb_annees = None, None
+            # Un fait non calculable porte NULL dans les deux colonnes. Le
+            # module renvoie (None, 0) : aucune annee, ou aucune campagne
+            # complete pour une fenetre a cheval sur le 31 decembre, ou
+            # couverture insuffisante. En base, nb_annees vaut NULL et non 0.
+            if valeur is None:
+                nb_annees = None
 
             lignes.append({
                 "id_commune": id_commune,
