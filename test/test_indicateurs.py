@@ -344,7 +344,9 @@ def test_une_seule_annee_valeur_inchangee_et_nb_annees_egal_1():
     faits = {nom: (v, u, nb) for nom, v, u, nb in
              ind.indicateurs_culture(s, "VIGNE", 49.2535, avertir=False)}
     assert faits["gel"][0] == ind.jours_de_gel(s, -2.0, 3, 5)
-    assert all(nb == 1 for _, _, nb in faits.values())
+    # Novembre-fevrier sur 2049 seule : aucune campagne complete (issue #102).
+    assert (faits["gel_dormance"][0], faits["gel_dormance"][2]) == (None, 0)
+    assert all(nb == 1 for nom, (_, _, nb) in faits.items() if nom != "gel_dormance")
 
 
 def test_serie_vide_non_calculable_pas_zero():
@@ -427,6 +429,88 @@ def test_operateurs_valides_pour_toutes_les_cultures():
         ind.comparateur(seuils["op_stress"], ind.REPLI_STRESS)
 
 
+# Fenetres qui traversent le 31 decembre (issue #102). Series synthetiques :
+# le jeu de reference ne couvre que 2049, il ne contient aucune campagne
+# complete. Toutes les valeurs attendues sont comptees a la main.
+
+def _jours_du(debut, fin, t_min, t_max):
+    """Une serie d'un jour par date, de debut a fin inclus, temperatures fixes."""
+    from datetime import timedelta
+    serie, d = [], debut
+    while d <= fin:
+        serie.append({"date": d, "t_min": t_min, "t_max": t_max, "precip": 0.0})
+        d += timedelta(days=1)
+    return serie
+
+
+def test_campagne_rattache_au_debut():
+    """Novembre 2049 et fevrier 2050 sont dans la campagne 2049. Fenetre
+    normale : l'annee civile."""
+    from datetime import date
+    assert ind.campagne(date(2049, 11, 1), 11, 2) == 2049
+    assert ind.campagne(date(2050, 2, 28), 11, 2) == 2049
+    assert ind.campagne(date(2050, 2, 28), 3, 5) == 2050
+
+
+def test_dix_annees_civiles_neuf_campagnes():
+    """2041 a 2050, fenetre novembre-fevrier, t_min -10 tous les jours.
+
+    Campagnes 2040 (janvier-fevrier 2041 seuls) et 2050 (novembre-decembre
+    2050 seuls) tronquees : restent 2041 a 2049, soit 9.
+    Gel sous -8 : 30 + 31 + 31 + 28 = 120 jours par campagne, 121 si fevrier
+    a 29 jours (fevrier 2044 et 2048, campagnes 2043 et 2047).
+    Moyenne : (9 x 120 + 2) / 9 = 1082 / 9 = 120,2.
+    """
+    from datetime import date
+    serie = _jours_du(date(2041, 1, 1), date(2050, 12, 31), -10.0, 0.0)
+    assert list(ind.par_annee(serie, 11, 2)) == list(range(2041, 2050))
+    valeur, n = ind.moyenne_sur_annees(
+        serie, lambda j: ind.jours_de_gel(j, -8.0, 11, 2), 11, 2)
+    assert (valeur, n) == (120.2, 9)
+
+
+def test_premiere_campagne_tronquee_ecartee():
+    """Du 1er decembre 2048 au 28 fevrier 2050, t_min -10 tous les jours.
+
+    Campagne 2048 sans novembre : ecartee. Campagne 2049 complete : 120 jours
+    de gel (30 + 31 + 31 + 28). Si 2048 etait gardee (31 + 31 + 28 = 90), la
+    moyenne tomberait a 105,0 sur 2 campagnes.
+    """
+    from datetime import date
+    serie = _jours_du(date(2048, 12, 1), date(2050, 2, 28), -10.0, 0.0)
+    valeur, n = ind.moyenne_sur_annees(
+        serie, lambda j: ind.jours_de_gel(j, -8.0, 11, 2), 11, 2)
+    assert (valeur, n) == (120.0, 1)
+
+
+def test_fenetre_normale_groupee_par_annee_civile():
+    """Mars-mai : rien ne change. Memes groupes qu'avant, et une annee qui
+    n'a que 5 jours de mars n'est pas ecartee (pas de controle de completude).
+    Memes chiffres que test_moyenne_sur_deux_annees_et_nb_annees."""
+    serie = (_jours_mars(2041, [-3.0, -3.0, -3.0, -3.0, 5.0])
+             + _jours_mars(2042, [-3.0, -3.0, 5.0, 5.0, 5.0]))
+    assert ind.par_annee(serie, 3, 5) == ind.par_annee(serie)
+    assert list(ind.par_annee(serie, 3, 5)) == [2041, 2042]
+    valeur, n = ind.moyenne_sur_annees(
+        serie, lambda j: ind.jours_de_gel(j, -2.0, 3, 5), 3, 5)
+    assert (valeur, n) == (3.0, 2)
+
+
+def test_ble_octobre_juillet_par_campagne():
+    """Fenetre du ble, octobre a juillet, du 1er janvier 2048 au 31 decembre 2050.
+
+    t_min = t_max = 1, base 0 : 1 degre-jour par jour. Campagnes 2047
+    (janvier-juillet 2048) et 2050 (octobre-decembre 2050) tronquees.
+    Restent 2048 et 2049 : octobre-decembre 92 jours + janvier-juillet 212
+    jours (fevrier 2049 et 2050 a 28 jours) = 304 degres-jours chacune.
+    """
+    from datetime import date
+    serie = _jours_du(date(2048, 1, 1), date(2050, 12, 31), 1.0, 1.0)
+    valeur, n = ind.moyenne_sur_annees(
+        serie, lambda j: ind.degres_jours(j, 0.0, None, 10, 7, ind.COUVERTURE_MIN), 10, 7)
+    assert (valeur, n) == (304.0, 2)
+
+
 # Tests de faits.py (issue #80). Perdus a la fusion des PR #90 et #91,
 # repris du commit 1a78af9 et adaptes aux quadruplets de indicateurs_culture.
 
@@ -446,10 +530,10 @@ def test_faits_50_lignes():
 
 
 def test_faits_gdd_ble_a_none():
-    """Ble : fenetre gdd octobre-juillet a cheval sur deux annees : NULL, jamais 0.
+    """Ble, une seule annee : fenetre gdd octobre-juillet sans campagne complete, NULL.
 
-    Limite connue (#96) : tant que la moyenne ne groupe pas par annee agricole,
-    le gdd du ble n'est pas ecrit. Ne pas le lire comme un verdict.
+    Depuis #102, le gdd du ble est calcule par campagne (octobre a juillet).
+    Sur la seule annee 2049, aucune campagne n'est complete : NULL, jamais 0.
     """
     lignes = [l for l in _faits_annee()
               if l["id_culture"] == "BLE_TENDRE_H" and l["indicateur"] == "gdd"]
@@ -508,12 +592,164 @@ def test_faits_serie_de_deux_annees_nb_annees_du_module():
                   ind.indicateurs_culture(deux_ans, culture, 49.2535, avertir=False)}
         assert len(lignes) == len(module), (culture, len(lignes))
         for l in lignes:
-            if (l["indicateur"] == "gel_dormance"
-                    or (culture == "BLE_TENDRE_H" and l["indicateur"] == "gdd")):
-                assert (l["valeur"], l["nb_annees"]) == (None, None), l
+            if l["indicateur"] == "gel_dormance":
+                # Une seule campagne complete : novembre 2048 a fevrier 2049.
+                # 0 jour sous -8 : lu dans le CSV, la t_min la plus basse de
+                # MRI de novembre a fevrier est -7,3. Un vrai 0, pas None.
+                assert (l["valeur"], l["nb_annees"]) == (0.0, 1), l
+            elif culture == "BLE_TENDRE_H" and l["indicateur"] == "gdd":
+                # Une seule campagne complete : octobre 2048 a juillet 2049.
+                assert module["gdd"][1] == 1, l
+                assert (l["valeur"], l["nb_annees"]) == module["gdd"], l
             else:
                 assert module[l["indicateur"]][1] == 2, l
                 assert (l["valeur"], l["nb_annees"]) == module[l["indicateur"]], l
+
+
+# ---------------------------------------------------------------------------
+# Reference 2011-2020 contre projection 2041-2050, sur donnees versionnees.
+# Les deux series viennent du meme point (49.2535 / 4.0551), de la meme
+# maille (104 m) et du meme jour d'export (3 decembre 2026). Les valeurs
+# attendues ont ete recalculees a part, sans appeler indicateurs.py, voir
+# data/test/README.md.
+# ---------------------------------------------------------------------------
+
+REFERENCE = os.path.join(RACINE, "data", "test", "series-reims-2011-2020-reference.csv")
+PROJECTION = os.path.join(RACINE, "data", "test", "series-reims-2041-2050-projection.csv")
+LATITUDE_REIMS = 49.2535
+
+# (culture, indicateur du module) -> nom court utilise dans les tableaux
+INDICATEURS_COMPARES = (
+    ("MAIS_GRAIN", "gdd"), ("MAIS_GRAIN", "gel"), ("MAIS_GRAIN", "stress_thermique"),
+    ("MAIS_GRAIN", "precipitations"),
+    ("VIGNE", "gdd"), ("VIGNE", "gel"), ("VIGNE", "stress_thermique"),
+)
+
+# Valeur moyenne sur 10 ans, dans l'ordre de INDICATEURS_COMPARES.
+ATTENDU_REFERENCE = {
+    MRI:  (1954.5, 0.0, 2.2, 421.8, 1120.5, 1.1, 2.2),
+    CMCC: (2031.6, 0.1, 1.1, 406.2, 1211.8, 2.9, 1.1),
+}
+ATTENDU_PROJECTION = {
+    MRI:  (2226.0, 0.2, 2.9, 420.7, 1332.1, 0.7, 2.9),
+    CMCC: (2365.5, 0.0, 4.3, 403.7, 1481.2, 0.4, 4.3),
+}
+# Les degres-jours et la pluie sont arrondis par annee puis moyennes par le
+# module : la derniere decimale peut bouger de 0,1 sur un cas pose a mi-chemin
+# (2031,645 donne 2031,7 dans le module). Les comptages de jours sont exacts.
+TOLERANCE = {"gdd": 0.1, "precipitations": 0.1}
+
+# Gel de dormance de la vigne, moyenne sur 9 campagnes completes (novembre a
+# fevrier, sous -8 degres) : voir le README.
+ATTENDU_GEL_DORMANCE = {
+    ("reference", MRI): 1.4, ("reference", CMCC): 0.3,
+    ("projection", MRI): 0.6, ("projection", CMCC): 0.0,
+}
+
+
+def _dix_ans(chemin):
+    return ind.lire_csv_contrat(chemin)
+
+
+def _indicateurs_compares(serie):
+    """Renvoie [(valeur, nb_annees)] dans l'ordre de INDICATEURS_COMPARES."""
+    resultat = []
+    for culture, nom in INDICATEURS_COMPARES:
+        faits_culture = {n: (v, nb) for n, v, _, nb in
+                         ind.indicateurs_culture(serie, culture, LATITUDE_REIMS, avertir=False)}
+        resultat.append(faits_culture[nom])
+    return resultat
+
+
+def test_series_dix_ans_taille_et_horizons():
+    """Reference : 3653 jours par modele (trois 29 fevrier). Projection : 3652."""
+    for chemin, jours, premier, dernier, horizon in (
+            (REFERENCE, 3653, "2011-01-01", "2020-12-31", "REF_2011_2020"),
+            (PROJECTION, 3652, "2041-01-01", "2050-12-31", "PROJ_2041_2050")):
+        s = _dix_ans(chemin)
+        for modele in (MRI, CMCC):
+            assert len(s[modele]) == jours, (chemin, modele, len(s[modele]))
+            assert s[modele][0]["date"].isoformat() == premier
+            assert s[modele][-1]["date"].isoformat() == dernier
+            # aucune case vide : couverture totale
+            assert all(j["t_min"] is not None and j["t_max"] is not None
+                       and j["precip"] is not None for j in s[modele])
+        with open(chemin, encoding="utf-8") as f:
+            horizons = {l.split(";")[2] for l in f.read().splitlines()[1:]}
+        assert horizons == {horizon}, horizons
+
+
+def test_reference_valeurs_attendues():
+    """Maïs et vigne sur la reference 2011-2020, 10 annees moyennees."""
+    s = _dix_ans(REFERENCE)
+    for modele, attendu in ATTENDU_REFERENCE.items():
+        obtenu = _indicateurs_compares(s[modele])
+        for (culture, nom), (v, nb), a in zip(INDICATEURS_COMPARES, obtenu, attendu):
+            assert nb == 10, (modele, culture, nom, nb)
+            assert abs(v - a) <= TOLERANCE.get(nom, 1e-9) + 1e-9, (modele, culture, nom, v, a)
+
+
+def test_projection_valeurs_attendues():
+    """Maïs et vigne sur la projection 2041-2050, 10 annees moyennees."""
+    s = _dix_ans(PROJECTION)
+    for modele, attendu in ATTENDU_PROJECTION.items():
+        obtenu = _indicateurs_compares(s[modele])
+        for (culture, nom), (v, nb), a in zip(INDICATEURS_COMPARES, obtenu, attendu):
+            assert nb == 10, (modele, culture, nom, nb)
+            assert abs(v - a) <= TOLERANCE.get(nom, 1e-9) + 1e-9, (modele, culture, nom, v, a)
+
+
+def test_comparaison_reference_contre_projection():
+    """Les deux horizons se comparent, et le sens des ecarts est coherent.
+
+    Projection moins reference, pour chaque modele : plus de degres-jours (le
+    climat se rechauffe), moins de gel de printemps pour la vigne, plus de
+    jours de stress thermique pour le maire. Les ecarts en degres-jours
+    valent environ +270 a +335 pour le mais et +210 a +270 pour la vigne.
+    """
+    ref, proj = _dix_ans(REFERENCE), _dix_ans(PROJECTION)
+    position = {cle: i for i, cle in enumerate(INDICATEURS_COMPARES)}
+    for modele in (MRI, CMCC):
+        r = _indicateurs_compares(ref[modele])
+        p = _indicateurs_compares(proj[modele])
+        ecart = lambda cle: p[position[cle]][0] - r[position[cle]][0]
+        assert 250 <= ecart(("MAIS_GRAIN", "gdd")) <= 350, ecart(("MAIS_GRAIN", "gdd"))
+        assert 200 <= ecart(("VIGNE", "gdd")) <= 300, ecart(("VIGNE", "gdd"))
+        assert ecart(("VIGNE", "gel")) < 0, ecart(("VIGNE", "gel"))
+        assert ecart(("MAIS_GRAIN", "stress_thermique")) > 0
+        # le verdict de maturite du mais ne change pas : il est deja viable
+        assert ind.verdict(ref[modele], "MAIS_GRAIN", LATITUDE_REIMS)[1] == "viable"
+        assert ind.verdict(proj[modele], "MAIS_GRAIN", LATITUDE_REIMS)[1] == "viable"
+
+
+def test_gel_dormance_neuf_campagnes_sur_dix_ans():
+    """La fenetre de novembre a fevrier donne 9 campagnes completes, pas 10.
+
+    La serie finit le 31 decembre : la campagne de l'automne 2020 (ou 2050)
+    n'a ni janvier ni fevrier, elle est ecartee (issue #102). Sur une seule
+    annee, ce fait serait NULL ; sur dix ans, il est calculable.
+    """
+    for horizon, chemin in (("reference", REFERENCE), ("projection", PROJECTION)):
+        s = _dix_ans(chemin)
+        for modele in (MRI, CMCC):
+            vigne = {n: (v, nb) for n, v, _, nb in
+                     ind.indicateurs_culture(s[modele], "VIGNE", LATITUDE_REIMS, avertir=False)}
+            valeur, nb = vigne["gel_dormance"]
+            assert nb == 9, (horizon, modele, nb)
+            assert abs(valeur - ATTENDU_GEL_DORMANCE[(horizon, modele)]) < 1e-9, (horizon, modele, valeur)
+
+
+def test_faits_de_l_horizon_de_reference():
+    """L'horizon REF_2011_2020 donne 50 faits (4 cultures), tous calculables sur dix ans."""
+    s = _dix_ans(REFERENCE)
+    for culture in faits.CULTURES_TRAITEES:
+        with redirect_stderr(io.StringIO()):
+            lignes = faits.calculer_faits("51454", culture, "REF_2011_2020", s, LATITUDE_REIMS)
+        assert all(l["id_horizon"] == "REF_2011_2020" for l in lignes)
+        assert all(l["valeur"] is not None and l["nb_annees"] in (9, 10) for l in lignes), lignes
+    total = sum(len(faits.calculer_faits("51454", c, "REF_2011_2020", s, LATITUDE_REIMS))
+                for c in faits.CULTURES_TRAITEES)
+    assert total == 50, total
 
 
 if __name__ == "__main__":

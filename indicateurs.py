@@ -15,7 +15,7 @@ import json
 import math
 import os
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 
 # (id_culture, indicateur) -> (mois_debut, mois_fin, seuil_specifique)
@@ -135,7 +135,7 @@ def avertir_si_annee_unique(serie, mois_debut, mois_fin, etiquette=""):
     if len(annees) < 2:
         print(f"  ATTENTION {etiquette}: fenetre {mois_debut}-{mois_fin} a cheval sur "
               f"deux annees, mais la serie n en couvre qu une ({annees.pop()}). "
-              f"Le resultat n est pas un cycle reel.", file=sys.stderr)
+              f"Aucune campagne complete, l indicateur sera non calculable.", file=sys.stderr)
         return True
     return False
 
@@ -327,15 +327,55 @@ def bilan_hydrique(serie, latitude_deg, mois_debut, mois_fin, couverture_min=Non
     return round(pluie - et0, 1), round(pluie, 1), round(et0, 1)
 
 
-def par_annee(serie):
-    """Decoupe une serie en {annee: jours}, les annees dans l'ordre."""
+def campagne(jour, mois_debut, mois_fin):
+    """Annee de rattachement d'un jour pour une fenetre donnee.
+
+    Fenetre normale (mois_debut <= mois_fin) : l'annee civile du jour.
+    Fenetre qui traverse le 31 decembre, comme (11, 2) : le jour appartient a
+    la campagne qui a commence. Novembre 2049 et fevrier 2050 sont tous deux
+    dans la campagne 2049.
+    """
+    annee = jour.year
+    if mois_debut > mois_fin and jour.month < mois_debut:
+        return annee - 1
+    return annee
+
+
+def campagne_complete(annee, jours, mois_debut, mois_fin):
+    """Vrai si la campagne contient le premier et le dernier jour de sa fenetre.
+
+    Exemple pour (11, 2) et la campagne 2049 : il faut le 1er novembre 2049 et
+    le 28 (ou 29) fevrier 2050. Sert a ecarter les campagnes coupees par le
+    debut ou la fin de la serie.
+    """
+    premier = date(annee, mois_debut, 1)
+    # Dernier jour de mois_fin dans l'annee suivante : la veille du 1er du mois
+    # d'apres. Appelee seulement si mois_debut > mois_fin, donc mois_fin <= 11.
+    dernier = date(annee + 1, mois_fin + 1, 1) - timedelta(days=1)
+    dates = {j["date"] for j in jours}
+    return premier in dates and dernier in dates
+
+
+def par_annee(serie, mois_debut=1, mois_fin=12):
+    """Decoupe une serie en {annee: jours}, les annees dans l'ordre.
+
+    Fenetre normale (par defaut, janvier a decembre) : groupement par annee
+    civile, sans autre controle.
+    Fenetre qui traverse le 31 decembre : groupement par campagne (voir
+    campagne()), et seules les campagnes completes sont gardees. Une campagne
+    tronquee au debut ou a la fin de la serie disparait : elle n'entre ni dans
+    la moyenne ni dans nb_annees.
+    """
     annees = {}
     for j in serie:
-        annees.setdefault(j["date"].year, []).append(j)
+        annees.setdefault(campagne(j["date"], mois_debut, mois_fin), []).append(j)
+    if mois_debut > mois_fin:
+        annees = {a: jours for a, jours in annees.items()
+                  if campagne_complete(a, jours, mois_debut, mois_fin)}
     return dict(sorted(annees.items()))
 
 
-def moyenne_sur_annees(serie, calcul):
+def moyenne_sur_annees(serie, calcul, mois_debut=1, mois_fin=12):
     """Calcule un indicateur annee par annee, puis en fait la moyenne.
 
     calcul recoit les jours d'une seule annee et renvoie un nombre, ou None si
@@ -343,10 +383,13 @@ def moyenne_sur_annees(serie, calcul):
     ecartee de la moyenne et du compte. Dans une projection, une annee n'est
     pas une prevision : c'est une annee plausible parmi d'autres, seule la
     moyenne sur plusieurs annees a un sens.
+    mois_debut et mois_fin sont ceux de la fenetre de l'indicateur : si elle
+    traverse le 31 decembre, « annee » veut dire campagne complete (par_annee).
     Renvoie (moyenne arrondie a 0,1, nombre d'annees moyennees). Aucune annee
     calculable, ou serie vide : (None, 0), jamais 0.
     """
-    valeurs = [v for v in (calcul(jours) for jours in par_annee(serie).values())
+    groupes = par_annee(serie, mois_debut, mois_fin).values()
+    valeurs = [v for v in (calcul(jours) for jours in groupes)
                if v is not None]
     if not valeurs:
         return None, 0
@@ -374,7 +417,7 @@ def indicateurs_culture(serie, id_culture, latitude_deg, avertir=True):
     if f:
         valeur, n = moyenne_sur_annees(
             serie, lambda j: degres_jours(j, seuils["t_base"], seuils["t_plafond"], f[0], f[1],
-                         COUVERTURE_MIN))
+                         COUVERTURE_MIN), f[0], f[1])
         faits.append(("gdd", valeur, "degres-jours", n))
 
     for nom in ("gel", "gel_dormance"):
@@ -382,7 +425,8 @@ def indicateurs_culture(serie, id_culture, latitude_deg, avertir=True):
         if f:
             seuil = f[2] if f[2] is not None else seuils["gel"]
             valeur, n = moyenne_sur_annees(
-                serie, lambda j: jours_de_gel(j, seuil, f[0], f[1], seuils["op_gel"], COUVERTURE_MIN))
+                serie, lambda j: jours_de_gel(j, seuil, f[0], f[1], seuils["op_gel"], COUVERTURE_MIN),
+                f[0], f[1])
             faits.append((nom, valeur, "jours", n))
 
     for nom, cle in (("echaudage", "stress"), ("stress_thermique", "stress")):
@@ -391,7 +435,7 @@ def indicateurs_culture(serie, id_culture, latitude_deg, avertir=True):
             seuil = f[2] if f[2] is not None else seuils[cle]
             valeur, n = moyenne_sur_annees(
                 serie, lambda j: jours_echaudage(j, seuil, f[0], f[1], seuils["op_" + cle],
-                                COUVERTURE_MIN))
+                                COUVERTURE_MIN), f[0], f[1])
             faits.append((nom, valeur, "jours", n))
 
     f = fenetre("bilan_hydrique")
@@ -400,7 +444,8 @@ def indicateurs_culture(serie, id_culture, latitude_deg, avertir=True):
                                  ("precipitations", 1, "mm"),
                                  ("et0_hargreaves", 2, "mm")):
             valeur, n = moyenne_sur_annees(
-                serie, lambda j, r=rang: bilan_hydrique(j, latitude_deg, f[0], f[1], COUVERTURE_MIN)[r])
+                serie, lambda j, r=rang: bilan_hydrique(j, latitude_deg, f[0], f[1], COUVERTURE_MIN)[r],
+                f[0], f[1])
             faits.append((nom, valeur, unite, n))
 
     return faits
@@ -417,7 +462,8 @@ def verdict(serie, id_culture, latitude_deg):
         return None, None
     s = CULTURES[id_culture]
     gdd, _ = moyenne_sur_annees(
-        serie, lambda j: degres_jours(j, s["t_base"], s["t_plafond"], f[0], f[1], COUVERTURE_MIN))
+        serie, lambda j: degres_jours(j, s["t_base"], s["t_plafond"], f[0], f[1], COUVERTURE_MIN),
+        f[0], f[1])
     if gdd is None:
         return None, None
     return gdd, ("viable" if gdd >= s["gdd_maturite"] else "insuffisant")
