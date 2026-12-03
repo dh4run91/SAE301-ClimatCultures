@@ -344,7 +344,9 @@ def test_une_seule_annee_valeur_inchangee_et_nb_annees_egal_1():
     faits = {nom: (v, u, nb) for nom, v, u, nb in
              ind.indicateurs_culture(s, "VIGNE", 49.2535, avertir=False)}
     assert faits["gel"][0] == ind.jours_de_gel(s, -2.0, 3, 5)
-    assert all(nb == 1 for _, _, nb in faits.values())
+    # Novembre-fevrier sur 2049 seule : aucune campagne complete (issue #102).
+    assert (faits["gel_dormance"][0], faits["gel_dormance"][2]) == (None, 0)
+    assert all(nb == 1 for nom, (_, _, nb) in faits.items() if nom != "gel_dormance")
 
 
 def test_serie_vide_non_calculable_pas_zero():
@@ -427,6 +429,88 @@ def test_operateurs_valides_pour_toutes_les_cultures():
         ind.comparateur(seuils["op_stress"], ind.REPLI_STRESS)
 
 
+# Fenetres qui traversent le 31 decembre (issue #102). Series synthetiques :
+# le jeu de reference ne couvre que 2049, il ne contient aucune campagne
+# complete. Toutes les valeurs attendues sont comptees a la main.
+
+def _jours_du(debut, fin, t_min, t_max):
+    """Une serie d'un jour par date, de debut a fin inclus, temperatures fixes."""
+    from datetime import timedelta
+    serie, d = [], debut
+    while d <= fin:
+        serie.append({"date": d, "t_min": t_min, "t_max": t_max, "precip": 0.0})
+        d += timedelta(days=1)
+    return serie
+
+
+def test_campagne_rattache_au_debut():
+    """Novembre 2049 et fevrier 2050 sont dans la campagne 2049. Fenetre
+    normale : l'annee civile."""
+    from datetime import date
+    assert ind.campagne(date(2049, 11, 1), 11, 2) == 2049
+    assert ind.campagne(date(2050, 2, 28), 11, 2) == 2049
+    assert ind.campagne(date(2050, 2, 28), 3, 5) == 2050
+
+
+def test_dix_annees_civiles_neuf_campagnes():
+    """2041 a 2050, fenetre novembre-fevrier, t_min -10 tous les jours.
+
+    Campagnes 2040 (janvier-fevrier 2041 seuls) et 2050 (novembre-decembre
+    2050 seuls) tronquees : restent 2041 a 2049, soit 9.
+    Gel sous -8 : 30 + 31 + 31 + 28 = 120 jours par campagne, 121 si fevrier
+    a 29 jours (fevrier 2044 et 2048, campagnes 2043 et 2047).
+    Moyenne : (9 x 120 + 2) / 9 = 1082 / 9 = 120,2.
+    """
+    from datetime import date
+    serie = _jours_du(date(2041, 1, 1), date(2050, 12, 31), -10.0, 0.0)
+    assert list(ind.par_annee(serie, 11, 2)) == list(range(2041, 2050))
+    valeur, n = ind.moyenne_sur_annees(
+        serie, lambda j: ind.jours_de_gel(j, -8.0, 11, 2), 11, 2)
+    assert (valeur, n) == (120.2, 9)
+
+
+def test_premiere_campagne_tronquee_ecartee():
+    """Du 1er decembre 2048 au 28 fevrier 2050, t_min -10 tous les jours.
+
+    Campagne 2048 sans novembre : ecartee. Campagne 2049 complete : 120 jours
+    de gel (30 + 31 + 31 + 28). Si 2048 etait gardee (31 + 31 + 28 = 90), la
+    moyenne tomberait a 105,0 sur 2 campagnes.
+    """
+    from datetime import date
+    serie = _jours_du(date(2048, 12, 1), date(2050, 2, 28), -10.0, 0.0)
+    valeur, n = ind.moyenne_sur_annees(
+        serie, lambda j: ind.jours_de_gel(j, -8.0, 11, 2), 11, 2)
+    assert (valeur, n) == (120.0, 1)
+
+
+def test_fenetre_normale_groupee_par_annee_civile():
+    """Mars-mai : rien ne change. Memes groupes qu'avant, et une annee qui
+    n'a que 5 jours de mars n'est pas ecartee (pas de controle de completude).
+    Memes chiffres que test_moyenne_sur_deux_annees_et_nb_annees."""
+    serie = (_jours_mars(2041, [-3.0, -3.0, -3.0, -3.0, 5.0])
+             + _jours_mars(2042, [-3.0, -3.0, 5.0, 5.0, 5.0]))
+    assert ind.par_annee(serie, 3, 5) == ind.par_annee(serie)
+    assert list(ind.par_annee(serie, 3, 5)) == [2041, 2042]
+    valeur, n = ind.moyenne_sur_annees(
+        serie, lambda j: ind.jours_de_gel(j, -2.0, 3, 5), 3, 5)
+    assert (valeur, n) == (3.0, 2)
+
+
+def test_ble_octobre_juillet_par_campagne():
+    """Fenetre du ble, octobre a juillet, du 1er janvier 2048 au 31 decembre 2050.
+
+    t_min = t_max = 1, base 0 : 1 degre-jour par jour. Campagnes 2047
+    (janvier-juillet 2048) et 2050 (octobre-decembre 2050) tronquees.
+    Restent 2048 et 2049 : octobre-decembre 92 jours + janvier-juillet 212
+    jours (fevrier 2049 et 2050 a 28 jours) = 304 degres-jours chacune.
+    """
+    from datetime import date
+    serie = _jours_du(date(2048, 1, 1), date(2050, 12, 31), 1.0, 1.0)
+    valeur, n = ind.moyenne_sur_annees(
+        serie, lambda j: ind.degres_jours(j, 0.0, None, 10, 7, ind.COUVERTURE_MIN), 10, 7)
+    assert (valeur, n) == (304.0, 2)
+
+
 # Tests de faits.py (issue #80). Perdus a la fusion des PR #90 et #91,
 # repris du commit 1a78af9 et adaptes aux quadruplets de indicateurs_culture.
 
@@ -481,7 +565,10 @@ def test_faits_serie_de_deux_annees_nb_annees_du_module():
         assert len(lignes) == len(module), (culture, len(lignes))
         for l in lignes:
             if l["indicateur"] == "gel_dormance":
-                assert (l["valeur"], l["nb_annees"]) == (None, None), l
+                # Une seule campagne complete : novembre 2048 a fevrier 2049.
+                # 0 jour sous -8 : lu dans le CSV, la t_min la plus basse de
+                # MRI de novembre a fevrier est -7,3. Un vrai 0, pas None.
+                assert (l["valeur"], l["nb_annees"]) == (0.0, 1), l
             else:
                 assert module[l["indicateur"]][1] == 2, l
                 assert (l["valeur"], l["nb_annees"]) == module[l["indicateur"]], l
