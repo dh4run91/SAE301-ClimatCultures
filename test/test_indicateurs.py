@@ -440,9 +440,37 @@ def _faits_annee():
     return lignes
 
 
-def test_faits_26_lignes():
-    """Mais 6 indicateurs, vigne 7, sur 2 modeles : 26 lignes."""
-    assert len(_faits_annee()) == 26
+def test_faits_50_lignes():
+    """Mais 6, vigne 7, ble 6, tournesol 6 indicateurs, sur 2 modeles : 50 lignes."""
+    assert len(_faits_annee()) == 50
+
+
+def test_faits_gdd_ble_a_none():
+    """Ble : fenetre gdd octobre-juillet a cheval sur deux annees : NULL, jamais 0.
+
+    Limite connue (#96) : tant que la moyenne ne groupe pas par annee agricole,
+    le gdd du ble n'est pas ecrit. Ne pas le lire comme un verdict.
+    """
+    lignes = [l for l in _faits_annee()
+              if l["id_culture"] == "BLE_TENDRE_H" and l["indicateur"] == "gdd"]
+    assert len(lignes) == 2
+    for l in lignes:
+        assert (l["valeur"], l["nb_annees"]) == (None, None), l
+
+
+def test_seuils_ble_tournesol_96():
+    """Seuils tranches au 03/12/2026 (#96), avec leurs sources dans sources-seuils.csv."""
+    def calcul(serie, id_culture):
+        return {nom: v for nom, v, *_ in
+                ind.indicateurs_culture(serie, id_culture, 49.2535, avertir=False)}
+
+    ble, tour = ind.CULTURES["BLE_TENDRE_H"], ind.CULTURES["TOURNESOL"]
+    assert (ble["gdd_maturite"], ble["t_plafond"]) == (2800, 25.0)
+    assert (tour["gel"], tour["stress"], tour["op_stress"]) == (-2.0, 31.0, ">")
+    assert ind.FENETRES[("TOURNESOL", "gel")][2] == -2.0
+    # 31 exactement ne compte pas (strict : "higher than 31 C"), 31.1 compte.
+    assert calcul(_jours_en(7, t_maxs=[31.0]), "TOURNESOL")["stress_thermique"] == 0
+    assert calcul(_jours_en(7, t_maxs=[31.1]), "TOURNESOL")["stress_thermique"] == 1
 
 
 def test_faits_gel_dormance_vigne_a_none():
@@ -480,7 +508,8 @@ def test_faits_serie_de_deux_annees_nb_annees_du_module():
                   ind.indicateurs_culture(deux_ans, culture, 49.2535, avertir=False)}
         assert len(lignes) == len(module), (culture, len(lignes))
         for l in lignes:
-            if l["indicateur"] == "gel_dormance":
+            if (l["indicateur"] == "gel_dormance"
+                    or (culture == "BLE_TENDRE_H" and l["indicateur"] == "gdd")):
                 assert (l["valeur"], l["nb_annees"]) == (None, None), l
             else:
                 assert module[l["indicateur"]][1] == 2, l

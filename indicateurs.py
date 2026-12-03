@@ -35,7 +35,7 @@ FENETRES = {
     ("VIGNE",        "stress_thermique"):(7, 8, None),
     ("VIGNE",        "bilan_hydrique"):  (4, 10, None),
     ("TOURNESOL",    "gdd"):             (4, 9, None),
-    ("TOURNESOL",    "gel"):             (4, 5, -1.0),
+    ("TOURNESOL",    "gel"):             (4, 5, -2.0),
     ("TOURNESOL",    "stress_thermique"):(7, 8, None),
     ("TOURNESOL",    "bilan_hydrique"):  (4, 10, None),
 }
@@ -46,14 +46,14 @@ FENETRES = {
 # (colonnes operateur_gel et operateur_stress de data/referentiel-cultures-v2.csv,
 # issue #75). Ils ne sont pas dans Dim_Culture : le SQL ne les porte pas.
 CULTURES = {
-    "BLE_TENDRE_H": {"t_base": 0.0,  "t_plafond": None, "gel": -4.0, "stress": 30.0, "gdd_maturite": 2150,
+    "BLE_TENDRE_H": {"t_base": 0.0,  "t_plafond": 25.0, "gel": -4.0, "stress": 30.0, "gdd_maturite": 2800,
                      "op_gel": "<",           "op_stress": ">"},
     "MAIS_GRAIN":   {"t_base": 6.0,  "t_plafond": 30.0, "gel":  0.0, "stress": 35.0, "gdd_maturite": 1600,
                      "op_gel": "<",           "op_stress": ">="},
     "VIGNE":        {"t_base": 10.0, "t_plafond": None, "gel": -2.0, "stress": 35.0, "gdd_maturite": 1300,
                      "op_gel": "indetermine", "op_stress": ">="},
-    "TOURNESOL":    {"t_base": 6.0,  "t_plafond": None, "gel": -1.0, "stress": 34.0, "gdd_maturite": 1600,
-                     "op_gel": "indetermine", "op_stress": "indetermine"},
+    "TOURNESOL":    {"t_base": 6.0,  "t_plafond": None, "gel": -2.0, "stress": 31.0, "gdd_maturite": 1600,
+                     "op_gel": "indetermine", "op_stress": ">"},
 }
 
 # Les quatre sens de comparaison acceptes : jour compte si la valeur mesuree
