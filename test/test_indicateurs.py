@@ -574,6 +574,152 @@ def test_faits_serie_de_deux_annees_nb_annees_du_module():
                 assert (l["valeur"], l["nb_annees"]) == module[l["indicateur"]], l
 
 
+# ---------------------------------------------------------------------------
+# Reference 2011-2020 contre projection 2041-2050, sur donnees versionnees.
+# Les deux series viennent du meme point (49.2535 / 4.0551), de la meme
+# maille (104 m) et du meme jour d'export (3 decembre 2026). Les valeurs
+# attendues ont ete recalculees a part, sans appeler indicateurs.py, voir
+# data/test/README.md.
+# ---------------------------------------------------------------------------
+
+REFERENCE = os.path.join(RACINE, "data", "test", "series-reims-2011-2020-reference.csv")
+PROJECTION = os.path.join(RACINE, "data", "test", "series-reims-2041-2050-projection.csv")
+LATITUDE_REIMS = 49.2535
+
+# (culture, indicateur du module) -> nom court utilise dans les tableaux
+INDICATEURS_COMPARES = (
+    ("MAIS_GRAIN", "gdd"), ("MAIS_GRAIN", "gel"), ("MAIS_GRAIN", "stress_thermique"),
+    ("MAIS_GRAIN", "precipitations"),
+    ("VIGNE", "gdd"), ("VIGNE", "gel"), ("VIGNE", "stress_thermique"),
+)
+
+# Valeur moyenne sur 10 ans, dans l'ordre de INDICATEURS_COMPARES.
+ATTENDU_REFERENCE = {
+    MRI:  (1954.5, 0.0, 2.2, 421.8, 1120.5, 1.1, 2.2),
+    CMCC: (2031.6, 0.1, 1.1, 406.2, 1211.8, 2.9, 1.1),
+}
+ATTENDU_PROJECTION = {
+    MRI:  (2226.0, 0.2, 2.9, 420.7, 1332.1, 0.7, 2.9),
+    CMCC: (2365.5, 0.0, 4.3, 403.7, 1481.2, 0.4, 4.3),
+}
+# Les degres-jours et la pluie sont arrondis par annee puis moyennes par le
+# module : la derniere decimale peut bouger de 0,1 sur un cas pose a mi-chemin
+# (2031,645 donne 2031,7 dans le module). Les comptages de jours sont exacts.
+TOLERANCE = {"gdd": 0.1, "precipitations": 0.1}
+
+# Gel de dormance de la vigne, moyenne sur 9 campagnes completes (novembre a
+# fevrier, sous -8 degres) : voir le README.
+ATTENDU_GEL_DORMANCE = {
+    ("reference", MRI): 1.4, ("reference", CMCC): 0.3,
+    ("projection", MRI): 0.6, ("projection", CMCC): 0.0,
+}
+
+
+def _dix_ans(chemin):
+    return ind.lire_csv_contrat(chemin)
+
+
+def _indicateurs_compares(serie):
+    """Renvoie [(valeur, nb_annees)] dans l'ordre de INDICATEURS_COMPARES."""
+    resultat = []
+    for culture, nom in INDICATEURS_COMPARES:
+        faits_culture = {n: (v, nb) for n, v, _, nb in
+                         ind.indicateurs_culture(serie, culture, LATITUDE_REIMS, avertir=False)}
+        resultat.append(faits_culture[nom])
+    return resultat
+
+
+def test_series_dix_ans_taille_et_horizons():
+    """Reference : 3653 jours par modele (trois 29 fevrier). Projection : 3652."""
+    for chemin, jours, premier, dernier, horizon in (
+            (REFERENCE, 3653, "2011-01-01", "2020-12-31", "REF_2011_2020"),
+            (PROJECTION, 3652, "2041-01-01", "2050-12-31", "PROJ_2041_2050")):
+        s = _dix_ans(chemin)
+        for modele in (MRI, CMCC):
+            assert len(s[modele]) == jours, (chemin, modele, len(s[modele]))
+            assert s[modele][0]["date"].isoformat() == premier
+            assert s[modele][-1]["date"].isoformat() == dernier
+            # aucune case vide : couverture totale
+            assert all(j["t_min"] is not None and j["t_max"] is not None
+                       and j["precip"] is not None for j in s[modele])
+        with open(chemin, encoding="utf-8") as f:
+            horizons = {l.split(";")[2] for l in f.read().splitlines()[1:]}
+        assert horizons == {horizon}, horizons
+
+
+def test_reference_valeurs_attendues():
+    """Maïs et vigne sur la reference 2011-2020, 10 annees moyennees."""
+    s = _dix_ans(REFERENCE)
+    for modele, attendu in ATTENDU_REFERENCE.items():
+        obtenu = _indicateurs_compares(s[modele])
+        for (culture, nom), (v, nb), a in zip(INDICATEURS_COMPARES, obtenu, attendu):
+            assert nb == 10, (modele, culture, nom, nb)
+            assert abs(v - a) <= TOLERANCE.get(nom, 1e-9) + 1e-9, (modele, culture, nom, v, a)
+
+
+def test_projection_valeurs_attendues():
+    """Maïs et vigne sur la projection 2041-2050, 10 annees moyennees."""
+    s = _dix_ans(PROJECTION)
+    for modele, attendu in ATTENDU_PROJECTION.items():
+        obtenu = _indicateurs_compares(s[modele])
+        for (culture, nom), (v, nb), a in zip(INDICATEURS_COMPARES, obtenu, attendu):
+            assert nb == 10, (modele, culture, nom, nb)
+            assert abs(v - a) <= TOLERANCE.get(nom, 1e-9) + 1e-9, (modele, culture, nom, v, a)
+
+
+def test_comparaison_reference_contre_projection():
+    """Les deux horizons se comparent, et le sens des ecarts est coherent.
+
+    Projection moins reference, pour chaque modele : plus de degres-jours (le
+    climat se rechauffe), moins de gel de printemps pour la vigne, plus de
+    jours de stress thermique pour le maire. Les ecarts en degres-jours
+    valent environ +270 a +335 pour le mais et +210 a +270 pour la vigne.
+    """
+    ref, proj = _dix_ans(REFERENCE), _dix_ans(PROJECTION)
+    position = {cle: i for i, cle in enumerate(INDICATEURS_COMPARES)}
+    for modele in (MRI, CMCC):
+        r = _indicateurs_compares(ref[modele])
+        p = _indicateurs_compares(proj[modele])
+        ecart = lambda cle: p[position[cle]][0] - r[position[cle]][0]
+        assert 250 <= ecart(("MAIS_GRAIN", "gdd")) <= 350, ecart(("MAIS_GRAIN", "gdd"))
+        assert 200 <= ecart(("VIGNE", "gdd")) <= 300, ecart(("VIGNE", "gdd"))
+        assert ecart(("VIGNE", "gel")) < 0, ecart(("VIGNE", "gel"))
+        assert ecart(("MAIS_GRAIN", "stress_thermique")) > 0
+        # le verdict de maturite du mais ne change pas : il est deja viable
+        assert ind.verdict(ref[modele], "MAIS_GRAIN", LATITUDE_REIMS)[1] == "viable"
+        assert ind.verdict(proj[modele], "MAIS_GRAIN", LATITUDE_REIMS)[1] == "viable"
+
+
+def test_gel_dormance_neuf_campagnes_sur_dix_ans():
+    """La fenetre de novembre a fevrier donne 9 campagnes completes, pas 10.
+
+    La serie finit le 31 decembre : la campagne de l'automne 2020 (ou 2050)
+    n'a ni janvier ni fevrier, elle est ecartee (issue #102). Sur une seule
+    annee, ce fait serait NULL ; sur dix ans, il est calculable.
+    """
+    for horizon, chemin in (("reference", REFERENCE), ("projection", PROJECTION)):
+        s = _dix_ans(chemin)
+        for modele in (MRI, CMCC):
+            vigne = {n: (v, nb) for n, v, _, nb in
+                     ind.indicateurs_culture(s[modele], "VIGNE", LATITUDE_REIMS, avertir=False)}
+            valeur, nb = vigne["gel_dormance"]
+            assert nb == 9, (horizon, modele, nb)
+            assert abs(valeur - ATTENDU_GEL_DORMANCE[(horizon, modele)]) < 1e-9, (horizon, modele, valeur)
+
+
+def test_faits_de_l_horizon_de_reference():
+    """L'horizon REF_2011_2020 donne 26 faits, tous calculables sur dix ans."""
+    s = _dix_ans(REFERENCE)
+    for culture in faits.CULTURES_TRAITEES:
+        with redirect_stderr(io.StringIO()):
+            lignes = faits.calculer_faits("51454", culture, "REF_2011_2020", s, LATITUDE_REIMS)
+        assert all(l["id_horizon"] == "REF_2011_2020" for l in lignes)
+        assert all(l["valeur"] is not None and l["nb_annees"] in (9, 10) for l in lignes), lignes
+    total = sum(len(faits.calculer_faits("51454", c, "REF_2011_2020", s, LATITUDE_REIMS))
+                for c in faits.CULTURES_TRAITEES)
+    assert total == 26, total
+
+
 if __name__ == "__main__":
     tests = [(nom, f) for nom, f in sorted(globals().items())
              if nom.startswith("test_") and callable(f)]

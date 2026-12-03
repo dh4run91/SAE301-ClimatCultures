@@ -10,6 +10,8 @@ SAÉ 3.01 « Climat & Cultures », équipe 9, pôle DATA. Jalon 2.
 | `series-reims-mars-2049.csv` | Extrait de mars 2049, 62 lignes, vérifiable à la main |
 | `series-reims-2049-mars-valeurs-manquantes.csv` | Mars 2049, les deux modèles, cinq cases vidées chez MRI. 62 lignes |
 | `series-reims-2049-ete-sans-gel.csv` | Juin à août 2049, les deux modèles, sans aucune case vide. 184 lignes |
+| `series-reims-2011-2020-reference.csv` | Reims, 2011 à 2020, horizon `REF_2011_2020`, les deux modèles. 7 306 lignes |
+| `series-reims-2041-2050-projection.csv` | Reims, 2041 à 2050, horizon `PROJ_2041_2050`, les deux modèles. 7 304 lignes |
 | `README.md` | Les valeurs attendues et comment les contrôler |
 
 Les données sont réelles : elles proviennent de l'API Open-Meteo Climate,
@@ -236,6 +238,99 @@ culture applique l'opérateur de son référentiel au bord de son seuil, et
 jamais remplacé en silence. Un opérateur « indetermine » (la source ne dit
 pas le sens) est compté en strict, par convention du cours et non d'après une
 source.
+
+## Référence 2011-2020 contre projection 2041-2050
+
+Deux séries de dix ans permettent de comparer les deux horizons de
+`Dim_Temps` sur des données versionnées. Elles ont été exportées le
+3 décembre 2026 avec `dev/client_openmeteo.py`, au même point (49.2535 /
+4.0551), donc dans la même maille, dont l'API renvoie l'altitude : 104 m.
+
+| Série | Lignes de données | Jours par modèle | Cases vides |
+|---|---|---|---|
+| référence 2011-2020 | 7 306 | 3 653 (trois 29 février : 2012, 2016, 2020) | 0 |
+| projection 2041-2050 | 7 304 | 3 652 (deux 29 février : 2044, 2048) | 0 |
+
+**Pourquoi ne pas réutiliser les séries de 2049.** Elles ont été exportées le
+30 septembre. Le 3 décembre, le même appel (même point, même année) renvoie
+des valeurs légèrement différentes : le 1er janvier 2049, MRI donne 2,7 / 6,3 / 4,2
+contre 2,9 / 6,4 / 4,3 dans le fichier versionné, et une altitude de 104 m
+contre 93 m annoncés en septembre. Comparer la référence d'aujourd'hui à
+une projection de septembre mélangerait deux états de l'API. Les séries
+de 2049 restent inchangées : toutes les valeurs de ce README en dépendent.
+
+**Calcul des valeurs attendues.** Elles ont été recalculées à part, avec un
+script qui n'importe pas `indicateurs.py`, puis comparées au module : elles
+concordent, au dixième près (voir l'arrondi plus bas). Les seuils et les
+fenêtres sont ceux de `FENETRES` et `CULTURES`.
+
+### Moyennes sur dix ans, maïs et vigne
+
+| Indicateur | Fenêtre | Référence MRI | Référence CMCC | Projection MRI | Projection CMCC |
+|---|---|---|---|---|---|
+| Maïs, degrés-jours (base 6, plafond 30) | avril à octobre | **1 954,5** | **2 031,6** | **2 226,0** | **2 365,5** |
+| Maïs, jours de gel (< 0 °C) | septembre-octobre | **0,0** | **0,1** | **0,2** | **0,0** |
+| Maïs, jours de stress (t_max ≥ 35 °C) | juillet-août | **2,2** | **1,1** | **2,9** | **4,3** |
+| Maïs, précipitations | avril à octobre | **421,8 mm** | **406,2 mm** | **420,7 mm** | **403,7 mm** |
+| Vigne, degrés-jours (base 10) | avril à septembre | **1 120,5** | **1 211,8** | **1 332,1** | **1 481,2** |
+| Vigne, jours de gel (< −2 °C) | mars à mai | **1,1** | **2,9** | **0,7** | **0,4** |
+| Vigne, jours de stress (t_max ≥ 35 °C) | juillet-août | **2,2** | **1,1** | **2,9** | **4,3** |
+| Vigne, gel de dormance (< −8 °C) | novembre à février | **1,4** (9 campagnes) | **0,3** (9) | **0,6** (9) | **0,0** (9) |
+
+Chaque valeur est la moyenne de dix années, sauf le gel de dormance (neuf
+campagnes complètes : la dernière, qui commence en novembre 2020 ou 2050, n'a
+ni janvier ni février). Lire l'écart : la projection compte environ 270 à 335
+degrés-jours de plus pour le maïs et 210 à 270 de plus pour la vigne, et moins
+de jours de gel de printemps pour la vigne. Les jours de stress sont plus
+nombreux en projection. Le résultat est cohérent avec le réchauffement.
+
+Les deux modèles ne vont pas dans le même sens partout : le gel de printemps de la
+vigne vaut 1,1 chez MRI et 2,9 chez CMCC en référence, mais le stress du maïs
+va de 2,2 (MRI) à 1,1 (CMCC). C'est pour cela que l'application affiche une
+fourchette entre modèles et non une valeur unique.
+
+### Gel de printemps de la vigne, année par année (référence)
+
+Nombre de jours sous −2 °C de mars à mai, 2011 à 2020 :
+
+| Modèle | 2011 | 2012 | 2013 | 2014 | 2015 | 2016 | 2017 | 2018 | 2019 | 2020 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| MRI | 3 | 1 | 0 | 6 | 0 | 0 | 0 | 0 | 0 | 1 |
+| CMCC | 0 | 4 | 1 | 2 | 1 | 10 | 9 | 0 | 2 | 0 |
+
+Vérification à la main pour 2014 chez MRI (6 jours, du 9 au 14 mars, entre
+−5,5 et −3,9 °C) :
+
+```bash
+awk -F';' '$4=="MRI_AGCM3_2_S" && $2>="2014-03-01" && $2<="2014-05-31" && $5<-2 {print $2, $5}' \
+    data/test/series-reims-2011-2020-reference.csv
+```
+
+Pour CMCC en 2016, la même commande avec `$4=="CMCC_CM2_VHR4"` et les dates de
+2016 donne 10 lignes.
+
+### Un arrondi à connaître
+
+Le module arrondit chaque année au dixième, puis la moyenne. Sur les
+degrés-jours et la pluie, la dernière décimale peut donc bouger de 0,1 par
+rapport à une moyenne sans arrondi intermédiaire. Cas concernés : maïs CMCC
+en référence, 2 031,645 sans arrondi donnent 2 031,6 ici (le module renvoie
+2 031,7), et 406,16 mm donnent 406,2 (le module renvoie 406,1). Les tests
+acceptent 0,1 d'écart sur ces deux indicateurs et sont exacts sur les
+comptages de jours.
+
+### Reproduire l'export
+
+Depuis la racine, avec l'environnement virtuel activé :
+
+```bash
+python3 -c "import sys; sys.path.insert(0,'dev'); from client_openmeteo import exporter_series_csv as e; print(e('51454', 49.2535, 4.0551, '2011-01-01', '2020-12-31', 'REF_2011_2020', 'data/test/series-reims-2011-2020-reference.csv'))"
+python3 -c "import sys; sys.path.insert(0,'dev'); from client_openmeteo import exporter_series_csv as e; print(e('51454', 49.2535, 4.0551, '2041-01-01', '2050-12-31', 'PROJ_2041_2050', 'data/test/series-reims-2041-2050-projection.csv'))"
+```
+
+Un nouvel export peut donner des valeurs légèrement différentes si l'API a
+changé : dans ce cas, il faut refaire les deux séries le même jour et
+recalculer les valeurs de la section précédente.
 
 ## Comment vérifier à la main
 
