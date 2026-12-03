@@ -129,14 +129,14 @@ l'ordre d'affichage :
 | Élément | Contenu |
 |---|---|
 | `indicateur` | nom de l'indicateur : `gdd`, `gel`, `gel_dormance`, `echaudage`, `stress_thermique`, `bilan_hydrique`, `precipitations`, `et0_hargreaves`. Seuls ceux qui ont une fenêtre pour la culture sont renvoyés. |
-| `valeur` | moyenne de l'indicateur calculé année par année, arrondie à 0,1. `None` si aucune année n'est calculable. |
+| `valeur` | moyenne de l'indicateur calculé année par année, arrondie à 0,1. Pour une fenêtre qui traverse le 31 décembre, « année » veut dire campagne complète (par exemple novembre 2049 à février 2050) ; une campagne tronquée au début ou à la fin de la série est écartée. `None` si aucune année n'est calculable. |
 | `unite` | `degres-jours`, `jours` ou `mm` |
 | `nb_annees` | nombre d'années moyennées. `0` quand `valeur` vaut `None`. |
 
 **Attention, le module et la base diffèrent.** Ce tableau décrit le retour
 du **module**. Dans la **base**, `faits.py` écrit `valeur` à `NULL` **et
-`nb_annees` à `NULL`** (pas 0) pour toute fenêtre qui traverse le
-31 décembre, quelle que soit la longueur de la série. Une requête sur
+`nb_annees` à `NULL`** (pas 0) pour tout fait non calculable, c'est-à-dire
+dès que le module renvoie `valeur` à `None`. Une requête sur
 `Fact_Indicateur` renvoie donc `NULL` dans `nb_annees`, là où le module
 renverrait `0`.
 
@@ -153,9 +153,9 @@ fenêtre de degrés-jours ou si les degrés-jours ne sont pas calculables.
 `None` renvoyé par le module) s'affiche **« non calculable »**. Jamais 0,
 jamais une case vide. Zéro est un résultat réel ; `NULL` veut dire que
 l'indicateur n'a pas pu être calculé. Exemple dans la base actuelle : le
-`gel_dormance` de la vigne, dont la fenêtre (novembre à février) est à
-cheval sur deux années civiles, alors que la moyenne du module se fait par
-année civile.
+`gel_dormance` de la vigne. Sa fenêtre (novembre à février) se moyenne par
+campagne complète, et la série de test, 2049 seule, n'en contient aucune.
+Sur une série de plusieurs années, il se calcule.
 
 **Données manquantes : deux contrôles se superposent.** Une série peut
 avoir des jours sans valeur. Deux règles décident alors si l'indicateur est
@@ -196,6 +196,7 @@ de l'équipe.
 | 1 | 02/11/2026 | version initiale (date citée dans `sql/02-insertion-dimensions.sql`) |
 | 2 | 30/11/2026 | section 5 : signatures réelles des fonctions, format du retour, affichage d'une valeur `NULL` |
 | 3 | 01/12/2026 | section 5 : les deux contrôles des données manquantes, leur ordre, celui qui fait foi |
+| 4 | 03/12/2026 | section 5 (issue #102) : fenêtres à cheval sur le 31 décembre moyennées par campagne complète ; `nb_annees` à `NULL` en base pour tout fait non calculable |
 
 | Équipier | Pôle | Date | Accord |
 |---|---|---|---|
