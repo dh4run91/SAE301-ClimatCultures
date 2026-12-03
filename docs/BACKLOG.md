@@ -60,6 +60,18 @@ La raison : nous avons préféré ne pas afficher un verdict fondé sur un seuil
 
 Nous gardons `'MVP'` pour les quatre. Le blé et le tournesol restent dans le périmètre visé : seuls deux seuils par culture manquent de source. Les passer en `'hors_perimetre'` dirait le contraire. La mention « validation DATA en cours » dit l'état réel à l'utilisateur, sans afficher de résultat.
 
+## Mise à jour au jalon 4 (03/12/2026, issue #96)
+
+Les deux Must have du jalon 3 sont **partiellement** levés. `faits.py` porte désormais `CULTURES_TRAITEES = ("MAIS_GRAIN", "VIGNE", "BLE_TENDRE_H", "TOURNESOL")`, et `python controle_seuils.py` est vert.
+
+| Culture | Seuil | Avant | Après | Source | Sens |
+|---|---|---|---|---|---|
+| Blé tendre d'hiver | `gdd_maturite_cj` | 2150, non sourcé | 2800 °C.j au grain pâteux, depuis le semis, base 0, écrêtage 25 (`t_plafond` 25) | AgriClim, Chambres d'agriculture, catalogue nov. 2022, p. 38 | sans objet |
+| Tournesol | `seuil_gel_c` | -1, non sourcé | -2 °C au stade cotylédonaire | Agridea, fiche Tournesol (février 2007) | indéterminé, repli strict |
+| Tournesol | `seuil_stress_thermique_c` | 34, à revoir | 31 °C à l'anthèse | Debaeke et al., INRAE, OCL 2017 | `>` strict |
+
+**Ce qui reste ouvert.** La fenêtre `gdd` du blé (octobre à juillet) passe le 31 décembre : `faits.py` l'écrit NULL, car la moyenne groupe par année civile. Le blé est donc calculé sur le gel, l'échaudage et le bilan hydrique, mais pas sur le verdict « viable / insuffisant ». La levée passe par le groupement par année agricole, déjà identifié pour `gel_dormance` de la vigne. Autres réserves : 2800 est le stade grain pâteux, pas la maturité complète ; le cumul AgriClim part du semis (15/10 ou 15/11), le nôtre du 1er octobre ; les citations Agridea et Debaeke ont été relues le 03/12/2026 ; Terres Inovia donne 33 à 35 °C pour la chaleur du tournesol, plus haut que 31.
+
 ---
 
 *Document vivant : à revoir à chaque jalon (fin J1, J2...) plutôt que figé une fois pour toutes.*
