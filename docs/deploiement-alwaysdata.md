@@ -162,10 +162,11 @@ au premier chargement.
 
 **Deux faits valent `NULL`, et c'est volontaire.** Le `gel_dormance` de la
 vigne se calcule de novembre à février, à cheval sur deux années civiles.
-Le module fait sa moyenne par année civile : chaque hiver serait coupé au
-31 décembre. `faits.py` écrit donc `NULL` pour toute fenêtre qui traverse
-le 31 décembre, quelle que soit la longueur de la série, dans `valeur` et
-dans `nb_annees`. La colonne
+Le module fait sa moyenne par campagne complète (novembre d'une année à
+février de la suivante). La série de test ne couvre que 2049 : elle n'en
+contient aucune, le fait n'est pas calculable. `faits.py` écrit alors
+`NULL` dans `valeur` et dans `nb_annees`, comme pour tout fait non
+calculable. La colonne
 `valeur` porte le commentaire « NULL = non calculable, jamais 0 par
 defaut ».
 

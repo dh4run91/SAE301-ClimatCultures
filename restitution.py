@@ -147,8 +147,8 @@ def main():
            f"- Elle porte `WHERE valeur IS NOT NULL` : elle ne voit que "
            f"{nb_total - nb_null} faits sur {nb_total}. Les {nb_null} faits exclus "
            f"sont les `gel_dormance` de la vigne, NULL parce que leur fenetre "
-           f"(novembre a fevrier) est a cheval sur deux annees et que la serie "
-           f"n'en couvre qu'une.\n")
+           f"(novembre a fevrier) se moyenne par campagne complete et que la "
+           f"serie, 2049 seule, n'en contient aucune.\n")
 
     md += "\n## 2. La vigne : le verdict depend du modele\n\n"
     md += ("Requete en etoile : `Fact_Indicateur` jointe a `Dim_Commune`, "
