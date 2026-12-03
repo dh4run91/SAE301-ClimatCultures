@@ -321,11 +321,25 @@ comptages de jours.
 
 ### Reproduire l'export
 
+Le client `dev/client_openmeteo.py` n'écrit jamais dans `data/test/` : ces
+fichiers sont des preuves versionnées, un export lancé par mégarde ne doit pas
+les remplacer. Il écrit dans `data/export/` (dossier ignoré par Git) et refuse
+de remplacer un fichier qui existe déjà, sauf avec `ecraser=True`.
+
 Depuis la racine, avec l'environnement virtuel activé :
 
 ```bash
-python3 -c "import sys; sys.path.insert(0,'dev'); from client_openmeteo import exporter_series_csv as e; print(e('51454', 49.2535, 4.0551, '2011-01-01', '2020-12-31', 'REF_2011_2020', 'data/test/series-reims-2011-2020-reference.csv'))"
-python3 -c "import sys; sys.path.insert(0,'dev'); from client_openmeteo import exporter_series_csv as e; print(e('51454', 49.2535, 4.0551, '2041-01-01', '2050-12-31', 'PROJ_2041_2050', 'data/test/series-reims-2041-2050-projection.csv'))"
+python3 -c "import sys; sys.path.insert(0,'dev'); from client_openmeteo import exporter_series_csv as e; print(e('51454', 49.2535, 4.0551, '2011-01-01', '2020-12-31', 'REF_2011_2020', 'data/export/series-reims-2011-2020-reference.csv'))"
+python3 -c "import sys; sys.path.insert(0,'dev'); from client_openmeteo import exporter_series_csv as e; print(e('51454', 49.2535, 4.0551, '2041-01-01', '2050-12-31', 'PROJ_2041_2050', 'data/export/series-reims-2041-2050-projection.csv'))"
+```
+
+Pour remplacer les fichiers versionnés, comparer d'abord le nouvel export à
+l'ancien (altitude du fichier `.elevation.json`, premières lignes), puis
+copier à la main :
+
+```bash
+cp data/export/series-reims-2011-2020-reference.csv data/test/
+cp data/export/series-reims-2041-2050-projection.csv data/test/
 ```
 
 Un nouvel export peut donner des valeurs légèrement différentes si l'API a

@@ -14,3 +14,6 @@ Thumbs.db
 # cache genere par le client API
 data/cache/
 dev/data/cache/
+
+# exports du client API (a copier a la main dans data/test/ si on veut les versionner)
+data/export/
