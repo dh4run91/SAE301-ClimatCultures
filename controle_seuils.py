@@ -7,16 +7,22 @@ Compare, pour les quatre cultures du MVP, les valeurs trouvees dans :
   2. sql/02-insertion-dimensions.sql (INSERT INTO Dim_Culture)
   3. indicateurs.py (dictionnaire CULTURES)
 
-Il compare aussi le sens de la comparaison (operateur_gel, operateur_stress du
-CSV, op_gel et op_stress du module). Le SQL ne porte pas ces colonnes.
+Avec l'option --base, il ajoute une quatrieme source :
+  4. la table Dim_Culture de la base MySQL (parametres dans .env)
 
-Lecture seule : ce script ne modifie aucun fichier.
+Il compare aussi le sens de la comparaison (operateur_gel, operateur_stress du
+CSV, op_gel et op_stress du module). Le SQL et la base ne portent pas ces
+colonnes.
+
+Lecture seule : ce script ne modifie aucun fichier ni aucune table.
 
 Lancement, depuis la racine du projet :
 
-    python controle_seuils.py
+    python controle_seuils.py           compare les trois fichiers, sans base
+    python controle_seuils.py --base    compare aussi la table Dim_Culture
 
-Code de sortie : 0 si les trois sources concordent, 1 sinon.
+Code de sortie : 0 si les sources concordent, 1 sinon, 2 si la base est
+injoignable.
 """
 
 import csv
@@ -114,6 +120,39 @@ def lire_sql():
     return resultat
 
 
+def lire_base():
+    """Renvoie {id_culture: {champ: valeur}} depuis la table Dim_Culture.
+
+    Meme forme que lire_sql(). Les colonnes de Dim_Culture portent les memes
+    noms que celles du CSV (t_base_c, t_plafond_gdd_c...), donc COLONNES_CSV
+    sert aussi ici.
+    """
+    # Import ici et pas en tete de fichier : sans --base, le script ne doit
+    # ni importer mysql.connector ni se connecter. faits.connecter() fait
+    # deja l'import paresseux du connecteur et la lecture du .env.
+    import faits
+
+    colonnes = ", ".join(COLONNES_CSV.values())
+    requete = f"SELECT id_culture, {colonnes} FROM Dim_Culture"
+    connexion = faits.connecter()
+    try:
+        curseur = connexion.cursor()
+        curseur.execute(requete)
+        resultat = {}
+        for ligne in curseur.fetchall():
+            id_culture = ligne[0]
+            # ligne[1:] suit l'ordre de COLONNES_CSV. MySQL renvoie des
+            # Decimal ou None : en_nombre les ramene a float ou None, comme
+            # pour les autres sources.
+            resultat[id_culture] = {
+                champ: en_nombre(valeur)
+                for champ, valeur in zip(COLONNES_CSV, ligne[1:])
+            }
+        return resultat
+    finally:
+        connexion.close()
+
+
 def lire_module():
     """Renvoie {id_culture: {champ: valeur}} depuis le dictionnaire CULTURES."""
     return {
@@ -147,6 +186,20 @@ def montrer(valeur):
 
 def main():
     sources = {"csv": lire_csv(), "sql": lire_sql(), "module": lire_module()}
+
+    # La base n'est lue que sur demande : sans --base, aucun import MySQL,
+    # aucune connexion. Le script tourne alors sur une machine sans base.
+    if "--base" in sys.argv[1:]:
+        try:
+            sources["base"] = lire_base()
+        except Exception as erreur:
+            # Connecteur absent, variable manquante dans .env, base
+            # injoignable, mauvais identifiants : on le dit en une ligne
+            # au lieu d'afficher une trace Python.
+            print(f"Lecture de Dim_Culture impossible : {type(erreur).__name__}: {erreur}")
+            print("Verifier .env (DB_HOST, DB_USER, DB_PASSWORD, DB_NAME) "
+                  "et que mysql-connector-python est installe.")
+            return 2
     nb_ecarts = 0
 
     for id_culture in ind.CULTURES:
@@ -172,10 +225,12 @@ def main():
 
     nb_ecarts += controler_operateurs()
 
+    # "trois" sans --base, "quatre" avec.
+    nombre = {3: "trois", 4: "quatre"}[len(sources)]
     if nb_ecarts == 0:
-        print("Les trois sources concordent.")
+        print(f"Les {nombre} sources concordent.")
         return 0
-    print(f"{nb_ecarts} ecart(s) a reporter dans les trois endroits.")
+    print(f"{nb_ecarts} ecart(s) a reporter dans les {nombre} endroits.")
     return 1
 
 
