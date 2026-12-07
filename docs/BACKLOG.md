@@ -60,6 +60,20 @@ La raison : nous avons préféré ne pas afficher un verdict fondé sur un seuil
 
 Nous gardons `'MVP'` pour les quatre. Le blé et le tournesol restent dans le périmètre visé : seuls deux seuils par culture manquent de source. Les passer en `'hors_perimetre'` dirait le contraire. La mention « validation DATA en cours » dit l'état réel à l'utilisateur, sans afficher de résultat.
 
+## Mise à jour au jalon 4 (03/12/2026, issue #96)
+
+Les deux Must have du jalon 3 sont **partiellement** levés. `faits.py` porte désormais `CULTURES_TRAITEES = ("MAIS_GRAIN", "VIGNE", "BLE_TENDRE_H", "TOURNESOL")`, et `python controle_seuils.py` est vert.
+
+| Culture | Seuil | Avant | Après | Source | Sens |
+|---|---|---|---|---|---|
+| Blé tendre d'hiver | `gdd_maturite_cj` | 2150, non sourcé | 2800 °C.j au grain pâteux, depuis le semis, base 0, écrêtage 25 (`t_plafond` 25) | AgriClim, Chambres d'agriculture, catalogue nov. 2022, p. 38 | sans objet |
+| Tournesol | `seuil_gel_c` | -1, non sourcé | -2 °C au stade cotylédonaire | Agridea, fiche Tournesol (février 2007) | indéterminé, repli strict |
+| Tournesol | `seuil_stress_thermique_c` | 34, à revoir | 31 °C à l'anthèse | Debaeke et al., INRAE, OCL 2017 | `>` strict |
+
+**Ce qui a changé depuis.** L'année agricole (#102) est fusionnée : la fenêtre `gdd` du blé (octobre à juillet) est calculée par campagne complète. Sur Reims, dix ans, le blé donne 9 campagnes (2934 et 2915 °C·j en 2011-2020, 3291 et 3347 en 2041-2050, soit « viable » partout), et le tournesol 10 années. Sur une seule année, le GDD du blé reste n/c, faute de campagne complète.
+
+**Réserves.** 2800 correspond au stade grain pâteux, pas à la maturité complète, alors que la fenêtre court jusqu'à fin juillet : le verdict « viable » est donc facile à atteindre, à discuter avec le pôle DATA. Le cumul AgriClim part du semis (15/10 ou 15/11), le nôtre du 1er octobre. Beauvais et al. (2019) retiennent un écrêtage à 28 °C, AgriClim 25 °C. Le lien AgriClim était en 404 le 03/12/2026 (site en maintenance) : les lignes du blé sont à revérifier par un second équipier. Les citations Agridea et Debaeke ont été relues le 03/12/2026. Terres Inovia donne 33 à 35 °C pour la chaleur du tournesol, plus haut que 31. Pour le gel du tournesol, la source est la plus fragile (Agridea 2007, -2 °C au stade cotylédonaire).
+
 ---
 
 *Document vivant : à revoir à chaque jalon (fin J1, J2...) plutôt que figé une fois pour toutes.*
