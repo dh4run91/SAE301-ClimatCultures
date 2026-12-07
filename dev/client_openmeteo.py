@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import time
 import hashlib
@@ -12,6 +13,32 @@ load_dotenv()
 CACHE_DIR = str(Path(__file__).resolve().parents[1] / "data" / "cache")
 MODELES_CONTRAT = ("MRI_AGCM3_2_S", "CMCC_CM2_VHR4")
 HORIZONS_CONTRAT = ("REF_2011_2020", "PROJ_2041_2050")
+
+# Dossiers de sortie. Les exports vont dans data/export/ (ignore par Git). Les
+# jeux de test de data/test/ sont des preuves versionnees : aucun script de
+# collecte n'a le droit d'y ecrire. Pour y ranger une serie, on l'exporte
+# d'abord dans data/export/, puis on la copie a la main.
+RACINE = Path(__file__).resolve().parents[1]
+DOSSIER_EXPORT = RACINE / "data" / "export"
+DOSSIER_JEUX_DE_TEST = RACINE / "data" / "test"
+
+
+def _verifier_destination(chemin: Path, ecraser: bool) -> None:
+    """Refuse d'ecrire dans data/test/ ou sur un fichier qui existe deja.
+
+    Appelee avant tout appel reseau : une erreur ne coute pas de requete.
+    Le chemin est resolu (liens symboliques et « .. » compris), donc un chemin
+    relatif lance depuis un autre dossier ne contourne pas l'interdiction.
+    """
+    resolu = chemin.resolve()
+    if DOSSIER_JEUX_DE_TEST.resolve() in resolu.parents:
+        raise ValueError(
+            f"Ecriture refusee dans {DOSSIER_JEUX_DE_TEST} : les jeux de test sont "
+            f"des preuves versionnees. Exporte dans {DOSSIER_EXPORT}, puis copie le "
+            f"fichier a la main.")
+    if resolu.exists() and not ecraser:
+        raise FileExistsError(
+            f"{resolu} existe deja. Ajoute --ecraser (ou ecraser=True) pour le remplacer.")
 
 
 def formater_insee(id_commune: str) -> str:
@@ -103,9 +130,23 @@ def _appeler_openmeteo(latitude: float, longitude: float, start_date: str, end_d
 
 def exporter_series_csv(
         id_commune: str, latitude: float, longitude: float, start_date: str, end_date: str,
-        id_horizon: str = "PROJ_2041_2050", chemin_csv: str = "data/test/series-export.csv"
+        id_horizon: str = "PROJ_2041_2050", chemin_csv=None, ecraser: bool = False
 ):
+    """Exporte les series des deux modeles au format CSV du contrat.
+
+    Sans chemin_csv, le fichier va dans data/export/ sous un nom qui porte la
+    commune et la periode. Refuse d'ecrire dans data/test/ et de remplacer un
+    fichier existant, sauf avec ecraser=True. Le fichier d'altitude est ecrit a
+    cote, sous le meme nom suivi de .elevation.json.
+    """
     code_insee = formater_insee(id_commune)
+    if chemin_csv is None:
+        chemin_csv = DOSSIER_EXPORT / f"series-{code_insee}-{start_date}-{end_date}.csv"
+    chemin_csv = Path(chemin_csv)
+    chemin_elevation = chemin_csv.with_suffix(".elevation.json")
+    _verifier_destination(chemin_csv, ecraser)
+    _verifier_destination(chemin_elevation, ecraser)
+
     lignes = ["id_commune;date;id_horizon;id_modele;t_min;t_max;t_moy;precip"]
     elevation = None
 
@@ -129,11 +170,10 @@ def exporter_series_csv(
             ])
             lignes.append(ligne)
 
-    os.makedirs(os.path.dirname(chemin_csv), exist_ok=True)
+    chemin_csv.parent.mkdir(parents=True, exist_ok=True)
     with open(chemin_csv, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lignes) + "\n")
 
-    chemin_elevation = os.path.join(os.path.dirname(chemin_csv), f"elevation-{code_insee}.json")
     with open(chemin_elevation, "w", encoding="utf-8") as f:
         json.dump({"id_commune": code_insee, "elevation": elevation}, f, ensure_ascii=False, indent=2)
 
@@ -141,9 +181,11 @@ def exporter_series_csv(
 
 
 if __name__ == "__main__":
+    # Exemple : python dev/client_openmeteo.py [--ecraser]
+    # Ecrit dans data/export/, jamais dans data/test/.
     csv_genere = exporter_series_csv(
         id_commune="51454", latitude=49.2583, longitude=4.0317,
         start_date="2049-01-01", end_date="2049-12-31",
-        chemin_csv="data/test/series-reims-2049-complete.csv"
+        ecraser="--ecraser" in sys.argv[1:]
     )
     print(f"Export réussi : {csv_genere}")
