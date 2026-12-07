@@ -50,9 +50,14 @@ Comptages attendus après chargement : 16 communes réparties sur 10 régions,
 
 ```
 python test/test_indicateurs.py
+python -m unittest discover -s test -p test_dev.py
 ```
 
-Sortie attendue : un bilan `N / N tests reussis`, les deux nombres égaux.
+Sortie attendue : un bilan `N / N tests reussis`, les deux nombres égaux. La
+seconde suite (application et client de `dev/`, demande Flask) doit finir par
+`OK`. Elle est actuellement en échec sur `test_non_valide` (503 au lieu de
+422), voir l'issue ouverte à ce sujet. Les deux suites se relancent après
+chaque fusion.
 
 Le fichier a son propre lanceur : pytest n'est pas nécessaire, il n'y a rien
 à installer. `pytest test/` échoue à la collecte à cause de
