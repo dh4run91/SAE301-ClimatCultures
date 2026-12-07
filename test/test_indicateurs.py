@@ -29,6 +29,7 @@ sys.path.insert(0, RACINE)
 import indicateurs as ind  # noqa: E402
 import faits  # noqa: E402
 import decalage as dec  # noqa: E402
+import restitution  # noqa: E402
 
 MARS = os.path.join(RACINE, "data", "test", "series-reims-mars-2049.csv")
 ANNEE = os.path.join(RACINE, "data", "test", "series-reims-2049-complete.csv")
@@ -769,6 +770,19 @@ def test_chaine_data_sans_dependance_a_installer():
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "", f"modules tiers charges : {r.stdout.strip()}"
+
+
+def test_restitution_ecart_absent_s_ecrit_en_mots():
+    """Un ecart au seuil absent ne passe pas dans un format :+.1f.
+
+    restitution.py etait le seul script sans test, et c'est celui ou le verdict
+    sur NULL etait faux. SQL_GDD distingue maintenant le non calculable ; le
+    rapport doit le distinguer aussi, sinon il leve une TypeError au lieu
+    d'afficher.
+    """
+    assert restitution.ecart_lisible(None) == "non calculable"
+    assert restitution.ecart_lisible(32.1) == "+32.1"
+    assert "CASE WHEN f.valeur IS NULL THEN 'non calculable'" in restitution.SQL_GDD
 
 
 def test_decalage_classe_les_quatre_cas_de_l_issue():
