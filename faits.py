@@ -156,7 +156,7 @@ def litteral_sql(v):
     return f"'{texte}'"
 
 
-def exporter_sql(lignes, chemin):
+def exporter_sql(lignes, chemin, commande="python faits.py --sql"):
     """Ecrit dans un fichier les DELETE puis un INSERT par ligne de faits.
 
     Sert au deploiement sur AlwaysData, qui refuse les connexions MySQL
@@ -164,6 +164,9 @@ def exporter_sql(lignes, chemin):
     de calculer_faits, comme pour --ecrire : aucun calcul n'est refait ici.
     Le DELETE en tete rend le fichier rejouable, comme dans ecrire_faits.
     Renvoie le nombre d'INSERT ecrits.
+
+    commande est inscrite dans l'en-tete : le fichier doit dire quelle
+    commande le reproduit, et toutes ne passent pas par faits.py.
     """
     colonnes = ("id_commune", "id_culture", "id_horizon", "id_modele", "indicateur",
                 "valeur", "unite", "nb_annees", "date_calcul")
@@ -175,7 +178,7 @@ def exporter_sql(lignes, chemin):
                 "-- SAE 3.01 « Climat & Cultures » - equipe 9\n"
                 "-- Insertion des faits dans Fact_Indicateur.\n"
                 "--\n"
-                f"-- Genere le {date.today().isoformat()} par : python faits.py --sql\n"
+                f"-- Genere le {date.today().isoformat()} par : {commande}\n"
                 "-- Ne pas modifier a la main : relancer la commande.\n"
                 "--\n"
                 "-- Ordre de chargement : 01-creation-base.sql, 02-insertion-dimensions.sql,\n"
