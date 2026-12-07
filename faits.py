@@ -23,9 +23,10 @@ from datetime import date
 import indicateurs as ind
 
 
-# Seules cultures dont tous les seuils sont tranches et sources.
-# Le ble et le tournesol ont encore des seuils ouverts.
-CULTURES_TRAITEES = ("MAIS_GRAIN", "VIGNE")
+# Cultures dont tous les seuils sont tranches et sources (#96 : ble et
+# tournesol ajoutes le 03/12/2026). Le gdd du ble a une fenetre a cheval sur le
+# 31 decembre : calcule par campagne complete (#102), NULL sur une seule annee.
+CULTURES_TRAITEES = ("MAIS_GRAIN", "VIGNE", "BLE_TENDRE_H", "TOURNESOL")
 
 # Jeu de test par defaut : Reims, horizon 2041-2050, annee 2049.
 # Commune et horizon sont ceux des colonnes du CSV ; la latitude est celle
