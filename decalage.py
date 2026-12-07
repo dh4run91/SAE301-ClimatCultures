@@ -12,6 +12,11 @@ des températures et non des nombres de jours tolérables : fixer « au-delà de
 N jours de gel, non viable » reviendrait à inventer N, ce que la règle du
 projet interdit.
 
+Un seul scénario d'émissions, environ RCP 8.5, celui de l'API Open-Meteo
+(docs/J1-variables-meteo-necessaires.md, section 6). Deux modèles pour un
+scénario mesurent le désaccord entre modèles, pas l'incertitude sur les
+émissions. Le résultat se lit « sous ce scénario », jamais comme une prévision.
+
 Un GDD non calculable ne vaut pas « non viable ». Il donne la classe
 « non calculable », jamais un verdict négatif.
 
@@ -47,11 +52,16 @@ CLASSES = {
 }
 NON_CALCULABLE = "non calculable"
 
+# Un seul scenario d'emissions, environ RCP 8.5
+# (docs/J1-variables-meteo-necessaires.md, section 6). Repete sur chaque ligne
+# pour que le tableau se lise seul, comme seuil_gdd.
+SCENARIO = "RCP8.5 (approx)"
+
 COLONNES = ("code_insee", "commune", "id_culture", "id_modele",
             "gdd_ref", "gdd_proj", "seuil_gdd", "ecart_gdd",
             "verdict_ref", "verdict_proj", "classement", "concordance",
             "gel_proj", "gel_dormance_proj", "stress_proj", "echaudage_proj",
-            "bilan_hydrique_proj", "nb_annees_ref", "nb_annees_proj")
+            "bilan_hydrique_proj", "nb_annees_ref", "nb_annees_proj", "scenario")
 
 # Colonnes d'alerte : indicateur du module -> colonne du tableau. Toutes les
 # cultures n'ont pas toutes ces fenêtres (indicateurs.FENETRES) : le blé tendre
@@ -136,6 +146,7 @@ def comparer_commune(commune, series_ref, series_proj):
                 "classement": classer(v_ref, v_proj),
                 "nb_annees_ref": nb_ref,
                 "nb_annees_proj": nb_proj,
+                "scenario": SCENARIO,
             }
             for indicateur, colonne in ALERTES.items():
                 ligne[colonne] = mes_proj.get(indicateur, (None, None))[0]
@@ -197,6 +208,9 @@ def afficher(lignes):
             print(f"  {nom} : {culture} {classe}")
     else:
         print("Aucun changement de verdict n'est donné par les deux modèles.")
+    print()
+    print("Rappel : un seul scénario d'émissions, environ RCP 8.5. Verdict sur les")
+    print("degrés-jours seuls : gel, stress et bilan hydrique sont des alertes.")
 
 
 def main():
