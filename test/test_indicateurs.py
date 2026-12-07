@@ -28,6 +28,7 @@ sys.path.insert(0, RACINE)
 
 import indicateurs as ind  # noqa: E402
 import faits  # noqa: E402
+import decalage as dec  # noqa: E402
 
 MARS = os.path.join(RACINE, "data", "test", "series-reims-mars-2049.csv")
 ANNEE = os.path.join(RACINE, "data", "test", "series-reims-2049-complete.csv")
@@ -750,6 +751,96 @@ def test_faits_de_l_horizon_de_reference():
     total = sum(len(faits.calculer_faits("51454", c, "REF_2011_2020", s, LATITUDE_REIMS))
                 for c in faits.CULTURES_TRAITEES)
     assert total == 50, total
+
+
+def test_chaine_data_sans_dependance_a_installer():
+    """La chaine de calcul s'importe sans requests, flask ni connecteur MySQL.
+
+    Le README promet qu'il n'y a rien a installer pour cette suite. decalage.py
+    a d'abord importe exporter_communes.py, qui tire dev/client_openmeteo.py et
+    donc requests : le referentiel partage existe pour casser ce lien. Ce test
+    empeche de le refaire.
+    """
+    code = ("import sys; import decalage, faits, indicateurs, referentiel; "
+            "tiers = sorted(n for n in sys.modules if n.split('.')[0] in "
+            "('requests', 'urllib3', 'flask', 'dotenv', 'mysql', 'pymysql')); "
+            "print(','.join(tiers))")
+    r = subprocess.run([sys.executable, "-c", code], cwd=RACINE,
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "", f"modules tiers charges : {r.stdout.strip()}"
+
+
+def test_decalage_classe_les_quatre_cas_de_l_issue():
+    """Les quatre classes demandees par l'issue #106 sortent des deux verdicts."""
+    assert dec.classer("insuffisant", "viable") == "devient viable"
+    assert dec.classer("viable", "viable") == "reste viable"
+    assert dec.classer("viable", "insuffisant") == "cesse d'etre viable"
+    assert dec.classer("insuffisant", "insuffisant") == "reste non viable"
+
+
+def test_decalage_un_gdd_non_calculable_n_est_jamais_non_viable():
+    """Un verdict absent donne « non calculable », pas un verdict negatif.
+
+    C'est le piege de restitution.py : en SQL, NULL >= seuil est inconnu et le
+    CASE tombe dans le ELSE, donc une valeur non calculable s'affiche comme
+    insuffisante. Ici elle est classee a part, dans les deux sens.
+    """
+    assert dec.classer(None, "viable") == dec.NON_CALCULABLE
+    assert dec.classer("viable", None) == dec.NON_CALCULABLE
+    assert dec.classer(None, None) == dec.NON_CALCULABLE
+
+
+def test_decalage_un_seul_modele_ne_suffit_pas():
+    """Un decalage annonce par un seul modele est marque discordant."""
+    assert dec.concordance(["devient viable", "devient viable"]) == "concordant"
+    assert dec.concordance(["devient viable", "reste non viable"]) == "discordant"
+
+
+def test_decalage_vigne_a_reims_devient_viable():
+    """Le livrable de l'issue #106 : une commune ou une culture change de verdict.
+
+    La vigne a Reims passe sous le seuil de 1300 degres-jours a maturite sur
+    2011-2020 et le depasse sur 2041-2050, avec les deux modeles. Les valeurs
+    sont celles des series versionnees de data/test/, pas d'un export local.
+    """
+    commune = {"code_insee": "51454", "nom": "Reims", "latitude": LATITUDE_REIMS}
+    with redirect_stderr(io.StringIO()):
+        lignes = dec.comparer_commune(commune, _dix_ans(REFERENCE), _dix_ans(PROJECTION))
+
+    vigne = [l for l in lignes if l["id_culture"] == "VIGNE"]
+    assert len(vigne) == 2, vigne
+    for l in vigne:
+        assert l["seuil_gdd"] == 1300, l
+        assert l["verdict_ref"] == "insuffisant", l
+        assert l["verdict_proj"] == "viable", l
+        assert l["classement"] == "devient viable", l
+        assert l["concordance"] == "concordant", l
+        assert l["gdd_ref"] < 1300 <= l["gdd_proj"], l
+        assert l["nb_annees_ref"] == 10 and l["nb_annees_proj"] == 10, l
+
+    autres = {l["classement"] for l in lignes if l["id_culture"] != "VIGNE"}
+    assert autres == {"reste viable"}, autres
+
+
+def test_decalage_les_alertes_suivent_les_fenetres_de_la_culture():
+    """Une culture sans fenetre d'alerte laisse la case vide, jamais un zero.
+
+    Le ble tendre a un echaudage et pas de stress thermique, la vigne seule a
+    un gel de dormance : c'est indicateurs.FENETRES qui en decide.
+    """
+    commune = {"code_insee": "51454", "nom": "Reims", "latitude": LATITUDE_REIMS}
+    with redirect_stderr(io.StringIO()):
+        lignes = dec.comparer_commune(commune, _dix_ans(REFERENCE), _dix_ans(PROJECTION))
+    par_culture = {l["id_culture"]: l for l in lignes if l["id_modele"] == MRI}
+
+    ble = par_culture["BLE_TENDRE_H"]
+    assert ble["stress_proj"] is None, ble
+    assert ble["echaudage_proj"] is not None, ble
+
+    vigne = par_culture["VIGNE"]
+    assert vigne["gel_dormance_proj"] is not None, vigne
+    assert par_culture["MAIS_GRAIN"]["gel_dormance_proj"] is None, par_culture["MAIS_GRAIN"]
 
 
 if __name__ == "__main__":
