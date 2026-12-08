@@ -102,11 +102,11 @@ INSERT INTO Dim_Culture (id_culture, nom, type, t_base_c, t_plafond_gdd_c,
    'https://ives-technicalreviews.eu/article/view/4842', 'https://oeno-one.eu/article/view/1587', 'https://www.vignevin.com/wp-content/uploads/2021/04/Evolutions-du-climats-depuis-20-ans-sur-nos-vignobles-T-Dufourcq.pdf',
    '2026-09-16', 'Elevee', 'gdd varie de 1204 à 1940 selon le cépage', 'Seuil de gel très dépendant du stade : -2 °C à la pointe verte mais sous -8 °C en bourgeon dormant.'),
   ('OLIVIER', 'Olivier', 'perenne', 10, NULL,
-   NULL, -8, 300, 25, 32,
+   NULL, -8, 300, 16, 25,
    40, 'jeune plant et bourgeons (gel)', 'hors_perimetre', 'France Olive - AFIDOL / FAO',
    'https://www.franceolive.fr/categorie/connaissance-de-l-arbre/presentation-de-l-arbre', NULL, 'https://www.fao.org/4/i2800e/i2800e09.pdf', 'https://www.franceolive.fr/categorie/connaissance-de-l-arbre/presentation-de-l-arbre',
    'https://franceolive.fr/wp-content/uploads/2021/10/SITEVI-2021-bien-maitriser-irrigation-mieux-produire.pdf', 'https://www.mdpi.com/2073-4395/11/8/1492', 'https://www.fao.org/4/i2800e/i2800e09.pdf',
-   '2026-09-16', 'Faible', 't_opt 16-25 et non 25-32 ; seuil_stress 35 et non 40', 'Pas de degrés-jours de maturité : cycle reproductif de 15 à 18 mois et besoin de froid hivernal. Les -8 °C valent pour un jeune plant, -17 à -18 °C pour un arbre adulte.');
+   '2026-09-16', 'Faible', 'seuil_stress 35 et non 40', 'Pas de degrés-jours de maturité : cycle reproductif de 15 à 18 mois et besoin de froid hivernal. Les -8 °C valent pour un jeune plant, -17 à -18 °C pour un arbre adulte.');
 
 -- --- 2 horizons climatiques -----------------------------------------
 -- Deux periodes de MEME longueur, dix ans chacune. L'API s'arretant en
