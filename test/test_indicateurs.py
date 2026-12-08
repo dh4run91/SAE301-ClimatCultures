@@ -792,6 +792,46 @@ def test_restitution_ecart_absent_s_ecrit_en_mots():
     assert "CASE WHEN f.valeur IS NULL THEN 'non calculable'" in restitution.SQL_GDD
 
 
+def test_restitution_gel_a_la_main_compare_une_moyenne_sur_dix_ans():
+    """La verification relit le fichier de l'horizon affiche, pas 2049 seule.
+
+    Issue #117 : la base stocke une moyenne sur dix ans (0.4 chez CMCC, 0.7
+    chez MRI, sql/05). Comparer un comptage d'une seule annee a cette moyenne
+    ne pouvait que conclure au desaccord. Fenetre mars a mai : une annee
+    civile est une campagne, la moyenne est une simple division.
+    """
+    assert restitution.CSV_TEST.endswith("series-reims-2041-2050-projection.csv")
+    assert faits.HORIZON_DEFAUT == "PROJ_2041_2050"
+    jours, egal, annees = restitution.gel_a_la_main(restitution.CSV_TEST)
+    assert annees == {"CMCC_CM2_VHR4": 10, "MRI_AGCM3_2_S": 10}
+    assert len(jours["CMCC_CM2_VHR4"]) == 4 and len(jours["MRI_AGCM3_2_S"]) == 7
+    # 2046-03-09, CMCC, t_min -2,0 : seul jour au seuil exact sur la fenetre.
+    assert egal == 1
+    # La date donnee pour findstr et grep est bien dans le fichier.
+    with open(restitution.CSV_TEST, encoding="utf-8") as f:
+        assert "51454;2047-03-17;PROJ_2041_2050;MRI_AGCM3_2_S;-3.8" in f.read()
+
+
+def test_restitution_recit_suit_les_verdicts():
+    """Le recit ne dit plus en dur que le verdict s'inverse (issue #117).
+
+    Reims, vigne, 2041-2050 : viable chez les deux modeles. Lille : CMCC
+    viable, MRI insuffisant. Les verdicts viennent de SQL_GDD, le recit les
+    reprend sans recalculer.
+    """
+    reims = [("VIGNE", "MRI_AGCM3_2_S", 1332.1, 1300, 32.1, "viable"),
+             ("VIGNE", "CMCC_CM2_VHR4", 1481.2, 1300, 181.2, "viable")]
+    texte = restitution.recit_verdicts(reims)
+    assert "viable chez les deux modeles" in texte
+    assert "s'inverse" not in texte
+    lille = [("VIGNE", "MRI_AGCM3_2_S", 1190.9, 1300, -109.1, "insuffisant"),
+             ("VIGNE", "CMCC_CM2_VHR4", 1300.9, 1300, 0.9, "viable")]
+    assert "s'inverse" in restitution.recit_verdicts(lille)
+    # Un modele non calculable ou absent : pas de recit plutot qu'un faux.
+    assert restitution.recit_verdicts([reims[0], reims[1][:4] + (None, "non calculable")]) == ""
+    assert restitution.recit_verdicts(reims[:1]) == ""
+
+
 def test_decalage_classe_les_quatre_cas_de_l_issue():
     """Les quatre classes demandees par l'issue #106 sortent des deux verdicts."""
     assert dec.classer("insuffisant", "viable") == "devient viable"
