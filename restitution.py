@@ -37,11 +37,14 @@ SQL_REGION = (
 # Requete 2 : le detail par modele, en etoile. Le seuil de maturite vient de
 # Dim_Culture, pas d'une constante du script. Le verdict reprend la regle et
 # les mots de indicateurs.verdict() : viable si gdd >= seuil, sinon insuffisant.
+# Un gdd NULL n'est jamais insuffisant : en SQL, NULL >= seuil est inconnu et
+# tomberait dans le ELSE. Il est donc teste en premier, comme dans decalage.py.
 SQL_GDD = (
     "SELECT cu.id_culture, m.id_modele, f.valeur AS gdd, "
     "cu.gdd_maturite_cj AS seuil, "
     "f.valeur - cu.gdd_maturite_cj AS ecart_au_seuil, "
-    "CASE WHEN f.valeur >= cu.gdd_maturite_cj THEN 'viable' "
+    "CASE WHEN f.valeur IS NULL THEN 'non calculable' "
+    "WHEN f.valeur >= cu.gdd_maturite_cj THEN 'viable' "
     "ELSE 'insuffisant' END AS verdict "
     "FROM Fact_Indicateur f "
     "JOIN Dim_Commune c  ON c.id_commune  = f.id_commune "
@@ -60,6 +63,16 @@ SQL_VIGNE_GEL = (
     "AND id_commune = %(id_commune)s AND id_horizon = %(id_horizon)s "
     "ORDER BY id_modele"
 )
+
+
+def ecart_lisible(e):
+    """Un ecart au seuil absent s'ecrit en mots, jamais en nombre signe.
+
+    NULL dans Fact_Indicateur veut dire non calculable. SQL_GDD le distingue
+    deja de 'insuffisant' : le rapport doit le distinguer aussi, sinon un
+    format :+.1f leve une TypeError sur None.
+    """
+    return "non calculable" if e is None else f"{e:+.1f}"
 
 
 def tableau_md(entetes, lignes):
@@ -154,15 +167,16 @@ def main():
     md += ("Requete en etoile : `Fact_Indicateur` jointe a `Dim_Commune`, "
            "`Dim_Culture`, `Dim_Temps` et `Dim_Modele`. Le seuil de maturite "
            "vient de `Dim_Culture.gdd_maturite_cj`. Verdict : viable si les "
-           "degres-jours atteignent le seuil, insuffisant sinon (meme regle que "
+           "degres-jours atteignent le seuil, insuffisant s'ils ne l'atteignent "
+           "pas, non calculable si la valeur est absente (meme regle que "
            "`indicateurs.verdict`).\n\n")
     md += tableau_md(["culture", "modele", "degres-jours", "seuil",
                       "ecart au seuil", "verdict"],
-                     [(c, m, v, s, f"{e:+.1f}", vd) for c, m, v, s, e, vd in gdd])
+                     [(c, m, v, s, ecart_lisible(e), vd) for c, m, v, s, e, vd in gdd])
 
     vigne = [l for l in gdd if l[0] == "VIGNE"]
     mais = [l for l in gdd if l[0] == "MAIS_GRAIN"]
-    if len(vigne) == 2:
+    if len(vigne) == 2 and all(l[4] is not None for l in vigne):
         bas, haut = vigne   # tries par valeur croissante
         md += (f"\nPour la vigne, {bas[1]} donne {bas[2]} degres-jours, soit "
                f"{bas[4]:+.1f} par rapport au seuil de {bas[3]} : insuffisant. "
@@ -172,7 +186,7 @@ def main():
                f"pas proches : leur ecart est assez large pour enjamber le seuil. "
                f"C'est ce qu'une fourchette entre modeles doit montrer : un chiffre "
                f"unique aurait cache ce desaccord.\n")
-    if len(mais) == 2:
+    if len(mais) == 2 and all(l[4] is not None for l in mais):
         md += (f"\nLe mais, lui, est viable chez les deux modeles, a "
                f"{min(l[4] for l in mais):+.1f} et {max(l[4] for l in mais):+.1f} "
                f"degres-jours du seuil de {mais[0][3]} : ici le desaccord entre "

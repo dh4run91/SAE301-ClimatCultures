@@ -21,11 +21,13 @@ import sys
 from datetime import date
 
 import indicateurs as ind
+import qualite
 
 
-# Seules cultures dont tous les seuils sont tranches et sources.
-# Le ble et le tournesol ont encore des seuils ouverts.
-CULTURES_TRAITEES = ("MAIS_GRAIN", "VIGNE")
+# Cultures dont tous les seuils sont tranches et sources (#96 : ble et
+# tournesol ajoutes le 03/12/2026). Le gdd du ble a une fenetre a cheval sur le
+# 31 decembre : calcule par campagne complete (#102), NULL sur une seule annee.
+CULTURES_TRAITEES = ("MAIS_GRAIN", "VIGNE", "BLE_TENDRE_H", "TOURNESOL")
 
 # Jeu de test par defaut : Reims, horizon 2041-2050, annee 2049.
 # Commune et horizon sont ceux des colonnes du CSV ; la latitude est celle
@@ -50,7 +52,7 @@ SQL_INSERT = (
 )
 
 
-def calculer_faits(id_commune, id_culture, id_horizon, series, latitude):
+def calculer_faits(id_commune, id_culture, id_horizon, series, latitude, avertir=True):
     """Calcule les lignes de Fact_Indicateur pour une selection.
 
     series : dictionnaire modele -> liste de jours, comme le renvoie
@@ -65,6 +67,12 @@ def calculer_faits(id_commune, id_culture, id_horizon, series, latitude):
     la ou le module renvoie 0. Il n'est jamais ecrit 0. Une fenetre qui
     traverse le 31 decembre est moyennee par campagne complete : sur une
     seule annee civile il n'y en a aucune, la valeur est donc None.
+
+    Chaque serie passe d'abord par qualite.controler : les valeurs impossibles
+    et les series constantes sont ecartees (None) avant le calcul, les sauts
+    sont seulement signales. Avec avertir a True, les anomalies sont ecrites
+    sur la sortie d'erreur ; faits.py ne les emet qu'une fois, pas une par
+    culture.
     """
     if id_culture not in CULTURES_TRAITEES:
         raise ValueError(f"{id_culture} : culture non traitee. "
@@ -72,6 +80,9 @@ def calculer_faits(id_commune, id_culture, id_horizon, series, latitude):
 
     lignes = []
     for id_modele, serie in series.items():
+        serie, anomalies = qualite.controler(serie)
+        if avertir:
+            qualite.avertir(anomalies, f"{id_commune} {id_horizon} {id_modele}")
         for nom, valeur, unite, nb_annees in ind.indicateurs_culture(
                 serie, id_culture, latitude, avertir=False):
             # Un fait non calculable porte NULL dans les deux colonnes. Le
@@ -155,7 +166,7 @@ def litteral_sql(v):
     return f"'{texte}'"
 
 
-def exporter_sql(lignes, chemin):
+def exporter_sql(lignes, chemin, commande="python faits.py --sql"):
     """Ecrit dans un fichier les DELETE puis un INSERT par ligne de faits.
 
     Sert au deploiement sur AlwaysData, qui refuse les connexions MySQL
@@ -163,6 +174,9 @@ def exporter_sql(lignes, chemin):
     de calculer_faits, comme pour --ecrire : aucun calcul n'est refait ici.
     Le DELETE en tete rend le fichier rejouable, comme dans ecrire_faits.
     Renvoie le nombre d'INSERT ecrits.
+
+    commande est inscrite dans l'en-tete : le fichier doit dire quelle
+    commande le reproduit, et toutes ne passent pas par faits.py.
     """
     colonnes = ("id_commune", "id_culture", "id_horizon", "id_modele", "indicateur",
                 "valeur", "unite", "nb_annees", "date_calcul")
@@ -174,7 +188,7 @@ def exporter_sql(lignes, chemin):
                 "-- SAE 3.01 « Climat & Cultures » - equipe 9\n"
                 "-- Insertion des faits dans Fact_Indicateur.\n"
                 "--\n"
-                f"-- Genere le {date.today().isoformat()} par : python faits.py --sql\n"
+                f"-- Genere le {date.today().isoformat()} par : {commande}\n"
                 "-- Ne pas modifier a la main : relancer la commande.\n"
                 "--\n"
                 "-- Ordre de chargement : 01-creation-base.sql, 02-insertion-dimensions.sql,\n"
@@ -203,7 +217,8 @@ def main():
     lignes = []
     for id_culture in CULTURES_TRAITEES:
         lignes += calculer_faits(COMMUNE_DEFAUT, id_culture, HORIZON_DEFAUT,
-                                 series, LATITUDE_DEFAUT)
+                                 series, LATITUDE_DEFAUT,
+                                 avertir=(id_culture == CULTURES_TRAITEES[0]))
     sys.stderr.flush()
 
     print(f"{'culture':<11} {'modele':<14} {'indicateur':<17} "
