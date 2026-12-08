@@ -10,6 +10,7 @@ SAÉ 3.01 « Climat & Cultures », équipe 9, pôle DATA. Jalon 2.
 | `series-reims-mars-2049.csv` | Extrait de mars 2049, 62 lignes, vérifiable à la main |
 | `series-reims-2049-mars-valeurs-manquantes.csv` | Mars 2049, les deux modèles, cinq cases vidées chez MRI. 62 lignes |
 | `series-reims-2049-ete-sans-gel.csv` | Juin à août 2049, les deux modèles, sans aucune case vide. 184 lignes |
+| `series-reims-2049-mars-corrompue.csv` | Mars 2049, les deux modèles, sept altérations chez MRI : des valeurs présentes mais fausses. 62 lignes |
 | `series-reims-2011-2020-reference.csv` | Reims, 2011 à 2020, horizon `REF_2011_2020`, les deux modèles. 7 306 lignes |
 | `series-reims-2041-2050-projection.csv` | Reims, 2041 à 2050, horizon `PROJ_2041_2050`, les deux modèles. 7 304 lignes |
 | `README.md` | Les valeurs attendues et comment les contrôler |
@@ -210,6 +211,54 @@ manquant. Seules les cases vides le sont.
 Le seuil `COUVERTURE_MIN` est provisoire, à confirmer ou à assumer comme choix
 d'équipe (voir l'issue).
 
+### Les valeurs présentes mais fausses
+
+Le contrôle de couverture repère les cases vides. `qualite.py` repère les
+cases pleines qui ne peuvent pas être vraies. Il écarte ce qui est impossible
+(la valeur devient `None`, jamais 0) et signale seulement ce qui est
+suspect.
+
+`series-reims-2049-mars-corrompue.csv` reprend les 62 lignes de mars 2049.
+CMCC est intact. Chez MRI, neuf jours ont été modifiés, d'où sept anomalies
+(le 17 mars valait déjà 5,0 / 10,2, il n'a pas été touché) :
+
+| Jour | Champ modifié | Valeur d'origine | Valeur écrite | Anomalie détectée | Décision |
+|---|---|---|---|---|---|
+| 2049-03-04 | `t_min` | 0,4 | 11,4 | `t_min` > `t_max` (8,4) | écarte `t_min` et `t_max` |
+| 2049-03-09 | `t_max` | 15,1 | 99,9 | hors de [−90 ; 60] | écarte `t_max` |
+| 2049-03-12 | `t_min` | 6,1 | −999,0 | hors de [−90 ; 60] | écarte `t_min` |
+| 2049-03-15 | `precip` | 0,00 | −5,00 | pluie négative | écarte `precip` |
+| 2049-03-17 au 21 | `t_min`, `t_max` | variables | 5,0 / 10,2 | 5 jours identiques de suite | écarte les 5 jours |
+| 2049-03-28 | `t_max` | 14,9 | 45,0 | saut de 11,0 à 45,0, puis de 45,0 à 15,8 | signale deux sauts, garde la valeur |
+
+Les seuils sont calibrés sur les trois séries complètes (2011-2020,
+2041-2050 et 2049), qui ne déclenchent aucune anomalie :
+
+| Mesure sur les séries propres | Maximum observé | Seuil retenu |
+|---|---|---|
+| Écart d'un jour au suivant, `t_min` ou `t_max` | 17,2 °C (`t_max`, MRI, du 16 au 17 août 2041, de 40,0 à 22,8) | signalé au-delà de **25 °C** |
+| Jours de suite à `t_min` et `t_max` identiques | 2 | écartés à partir de **5** |
+| Températures | −11,2 °C à 43,0 °C | écartées hors de **[−90 ; 60]** |
+| Pluie d'un jour | 83,7 mm | écartée hors de **[0 ; 2 000]** |
+
+Ce sont des choix d'équipe, avec de la marge sur les données propres : une
+série réelle plus extrême que les nôtres pourrait demander de les revoir.
+
+Ce qui se vérifie à la main sur ce fichier :
+
+```bash
+python qualite.py data/test/series-reims-2049-mars-corrompue.csv
+```
+
+Le script liste sept anomalies pour MRI, zéro pour CMCC, et rend le code 1.
+Sur un fichier propre, il rend 0.
+
+Effet sur les indicateurs, mars 2049, MRI, jours avec `t_min` < 0 °C :
+**3** sans contrôle (1er mars, le −999 du 12 mars, 22 mars) et **2** avec
+(le −999 est écarté). La couverture de `t_min` passe de 100 % à **77,4 %**
+(24 jours sur 31), donc sous les 80 % : avec `couverture_min = 0.8`, le gel
+vaut `None`. Les jours écartés comptent comme des jours manquants.
+
 ### La fenêtre que la série ne couvre pas
 
 `series-reims-2049-ete-sans-gel.csv` contient juin, juillet et août 2049,
@@ -321,11 +370,25 @@ comptages de jours.
 
 ### Reproduire l'export
 
+Le client `dev/client_openmeteo.py` n'écrit jamais dans `data/test/` : ces
+fichiers sont des preuves versionnées, un export lancé par mégarde ne doit pas
+les remplacer. Il écrit dans `data/export/` (dossier ignoré par Git) et refuse
+de remplacer un fichier qui existe déjà, sauf avec `ecraser=True`.
+
 Depuis la racine, avec l'environnement virtuel activé :
 
 ```bash
-python3 -c "import sys; sys.path.insert(0,'dev'); from client_openmeteo import exporter_series_csv as e; print(e('51454', 49.2535, 4.0551, '2011-01-01', '2020-12-31', 'REF_2011_2020', 'data/test/series-reims-2011-2020-reference.csv'))"
-python3 -c "import sys; sys.path.insert(0,'dev'); from client_openmeteo import exporter_series_csv as e; print(e('51454', 49.2535, 4.0551, '2041-01-01', '2050-12-31', 'PROJ_2041_2050', 'data/test/series-reims-2041-2050-projection.csv'))"
+python3 -c "import sys; sys.path.insert(0,'dev'); from client_openmeteo import exporter_series_csv as e; print(e('51454', 49.2535, 4.0551, '2011-01-01', '2020-12-31', 'REF_2011_2020', 'data/export/series-reims-2011-2020-reference.csv'))"
+python3 -c "import sys; sys.path.insert(0,'dev'); from client_openmeteo import exporter_series_csv as e; print(e('51454', 49.2535, 4.0551, '2041-01-01', '2050-12-31', 'PROJ_2041_2050', 'data/export/series-reims-2041-2050-projection.csv'))"
+```
+
+Pour remplacer les fichiers versionnés, comparer d'abord le nouvel export à
+l'ancien (altitude du fichier `.elevation.json`, premières lignes), puis
+copier à la main :
+
+```bash
+cp data/export/series-reims-2011-2020-reference.csv data/test/
+cp data/export/series-reims-2041-2050-projection.csv data/test/
 ```
 
 Un nouvel export peut donner des valeurs légèrement différentes si l'API a

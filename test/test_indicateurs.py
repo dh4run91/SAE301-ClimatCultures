@@ -22,17 +22,26 @@ import subprocess
 import sys
 import tempfile
 from contextlib import redirect_stderr
+from datetime import date, timedelta
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE)
 
 import indicateurs as ind  # noqa: E402
 import faits  # noqa: E402
+import decalage as dec  # noqa: E402
+import restitution  # noqa: E402
+import qualite  # noqa: E402
 
 MARS = os.path.join(RACINE, "data", "test", "series-reims-mars-2049.csv")
 ANNEE = os.path.join(RACINE, "data", "test", "series-reims-2049-complete.csv")
 MANQUANTES = os.path.join(RACINE, "data", "test", "series-reims-2049-mars-valeurs-manquantes.csv")
 ETE = os.path.join(RACINE, "data", "test", "series-reims-2049-ete-sans-gel.csv")
+CORROMPUE = os.path.join(RACINE, "data", "test", "series-reims-2049-mars-corrompue.csv")
+SERIES_PROPRES = [os.path.join(RACINE, "data", "test", n) for n in (
+    "series-reims-mars-2049.csv", "series-reims-2049-mars-valeurs-manquantes.csv",
+    "series-reims-2049-ete-sans-gel.csv", "series-reims-2049-complete.csv",
+    "series-reims-2011-2020-reference.csv", "series-reims-2041-2050-projection.csv")]
 
 MRI = "MRI_AGCM3_2_S"
 CMCC = "CMCC_CM2_VHR4"
@@ -524,9 +533,37 @@ def _faits_annee():
     return lignes
 
 
-def test_faits_26_lignes():
-    """Mais 6 indicateurs, vigne 7, sur 2 modeles : 26 lignes."""
-    assert len(_faits_annee()) == 26
+def test_faits_50_lignes():
+    """Mais 6, vigne 7, ble 6, tournesol 6 indicateurs, sur 2 modeles : 50 lignes."""
+    assert len(_faits_annee()) == 50
+
+
+def test_faits_gdd_ble_a_none():
+    """Ble, une seule annee : fenetre gdd octobre-juillet sans campagne complete, NULL.
+
+    Depuis #102, le gdd du ble est calcule par campagne (octobre a juillet).
+    Sur la seule annee 2049, aucune campagne n'est complete : NULL, jamais 0.
+    """
+    lignes = [l for l in _faits_annee()
+              if l["id_culture"] == "BLE_TENDRE_H" and l["indicateur"] == "gdd"]
+    assert len(lignes) == 2
+    for l in lignes:
+        assert (l["valeur"], l["nb_annees"]) == (None, None), l
+
+
+def test_seuils_ble_tournesol_96():
+    """Seuils tranches au 03/12/2026 (#96), avec leurs sources dans sources-seuils.csv."""
+    def calcul(serie, id_culture):
+        return {nom: v for nom, v, *_ in
+                ind.indicateurs_culture(serie, id_culture, 49.2535, avertir=False)}
+
+    ble, tour = ind.CULTURES["BLE_TENDRE_H"], ind.CULTURES["TOURNESOL"]
+    assert (ble["gdd_maturite"], ble["t_plafond"]) == (2800, 25.0)
+    assert (tour["gel"], tour["stress"], tour["op_stress"]) == (-2.0, 31.0, ">")
+    assert ind.FENETRES[("TOURNESOL", "gel")][2] == -2.0
+    # 31 exactement ne compte pas (strict : "higher than 31 C"), 31.1 compte.
+    assert calcul(_jours_en(7, t_maxs=[31.0]), "TOURNESOL")["stress_thermique"] == 0
+    assert calcul(_jours_en(7, t_maxs=[31.1]), "TOURNESOL")["stress_thermique"] == 1
 
 
 def test_faits_gel_dormance_vigne_a_none():
@@ -569,6 +606,10 @@ def test_faits_serie_de_deux_annees_nb_annees_du_module():
                 # 0 jour sous -8 : lu dans le CSV, la t_min la plus basse de
                 # MRI de novembre a fevrier est -7,3. Un vrai 0, pas None.
                 assert (l["valeur"], l["nb_annees"]) == (0.0, 1), l
+            elif culture == "BLE_TENDRE_H" and l["indicateur"] == "gdd":
+                # Une seule campagne complete : octobre 2048 a juillet 2049.
+                assert module["gdd"][1] == 1, l
+                assert (l["valeur"], l["nb_annees"]) == module["gdd"], l
             else:
                 assert module[l["indicateur"]][1] == 2, l
                 assert (l["valeur"], l["nb_annees"]) == module[l["indicateur"]], l
@@ -708,7 +749,7 @@ def test_gel_dormance_neuf_campagnes_sur_dix_ans():
 
 
 def test_faits_de_l_horizon_de_reference():
-    """L'horizon REF_2011_2020 donne 26 faits, tous calculables sur dix ans."""
+    """L'horizon REF_2011_2020 donne 50 faits (4 cultures), tous calculables sur dix ans."""
     s = _dix_ans(REFERENCE)
     for culture in faits.CULTURES_TRAITEES:
         with redirect_stderr(io.StringIO()):
@@ -717,7 +758,259 @@ def test_faits_de_l_horizon_de_reference():
         assert all(l["valeur"] is not None and l["nb_annees"] in (9, 10) for l in lignes), lignes
     total = sum(len(faits.calculer_faits("51454", c, "REF_2011_2020", s, LATITUDE_REIMS))
                 for c in faits.CULTURES_TRAITEES)
-    assert total == 26, total
+    assert total == 50, total
+
+
+def test_chaine_data_sans_dependance_a_installer():
+    """La chaine de calcul s'importe sans requests, flask ni connecteur MySQL.
+
+    Le README promet qu'il n'y a rien a installer pour cette suite. decalage.py
+    a d'abord importe exporter_communes.py, qui tire dev/client_openmeteo.py et
+    donc requests : le referentiel partage existe pour casser ce lien. Ce test
+    empeche de le refaire.
+    """
+    code = ("import sys; import decalage, faits, indicateurs, referentiel; "
+            "tiers = sorted(n for n in sys.modules if n.split('.')[0] in "
+            "('requests', 'urllib3', 'flask', 'dotenv', 'mysql', 'pymysql')); "
+            "print(','.join(tiers))")
+    r = subprocess.run([sys.executable, "-c", code], cwd=RACINE,
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "", f"modules tiers charges : {r.stdout.strip()}"
+
+
+def test_restitution_ecart_absent_s_ecrit_en_mots():
+    """Un ecart au seuil absent ne passe pas dans un format :+.1f.
+
+    restitution.py etait le seul script sans test, et c'est celui ou le verdict
+    sur NULL etait faux. SQL_GDD distingue maintenant le non calculable ; le
+    rapport doit le distinguer aussi, sinon il leve une TypeError au lieu
+    d'afficher.
+    """
+    assert restitution.ecart_lisible(None) == "non calculable"
+    assert restitution.ecart_lisible(32.1) == "+32.1"
+    assert "CASE WHEN f.valeur IS NULL THEN 'non calculable'" in restitution.SQL_GDD
+
+
+def test_decalage_classe_les_quatre_cas_de_l_issue():
+    """Les quatre classes demandees par l'issue #106 sortent des deux verdicts."""
+    assert dec.classer("insuffisant", "viable") == "devient viable"
+    assert dec.classer("viable", "viable") == "reste viable"
+    assert dec.classer("viable", "insuffisant") == "cesse d'etre viable"
+    assert dec.classer("insuffisant", "insuffisant") == "reste non viable"
+
+
+def test_decalage_un_gdd_non_calculable_n_est_jamais_non_viable():
+    """Un verdict absent donne « non calculable », pas un verdict negatif.
+
+    C'est le piege de restitution.py : en SQL, NULL >= seuil est inconnu et le
+    CASE tombe dans le ELSE, donc une valeur non calculable s'affiche comme
+    insuffisante. Ici elle est classee a part, dans les deux sens.
+    """
+    assert dec.classer(None, "viable") == dec.NON_CALCULABLE
+    assert dec.classer("viable", None) == dec.NON_CALCULABLE
+    assert dec.classer(None, None) == dec.NON_CALCULABLE
+
+
+def test_decalage_un_seul_modele_ne_suffit_pas():
+    """Un decalage annonce par un seul modele est marque discordant."""
+    assert dec.concordance(["devient viable", "devient viable"]) == "concordant"
+    assert dec.concordance(["devient viable", "reste non viable"]) == "discordant"
+
+
+def test_decalage_vigne_a_reims_devient_viable():
+    """Le livrable de l'issue #106 : une commune ou une culture change de verdict.
+
+    La vigne a Reims passe sous le seuil de 1300 degres-jours a maturite sur
+    2011-2020 et le depasse sur 2041-2050, avec les deux modeles. Les valeurs
+    sont celles des series versionnees de data/test/, pas d'un export local.
+    """
+    commune = {"code_insee": "51454", "nom": "Reims", "latitude": LATITUDE_REIMS}
+    with redirect_stderr(io.StringIO()):
+        lignes = dec.comparer_commune(commune, _dix_ans(REFERENCE), _dix_ans(PROJECTION))
+
+    vigne = [l for l in lignes if l["id_culture"] == "VIGNE"]
+    assert len(vigne) == 2, vigne
+    for l in vigne:
+        assert l["seuil_gdd"] == 1300, l
+        assert l["verdict_ref"] == "insuffisant", l
+        assert l["verdict_proj"] == "viable", l
+        assert l["classement"] == "devient viable", l
+        assert l["concordance"] == "concordant", l
+        assert l["gdd_ref"] < 1300 <= l["gdd_proj"], l
+        assert l["nb_annees_ref"] == 10 and l["nb_annees_proj"] == 10, l
+
+    autres = {l["classement"] for l in lignes if l["id_culture"] != "VIGNE"}
+    assert autres == {"reste viable"}, autres
+
+
+def test_decalage_les_alertes_suivent_les_fenetres_de_la_culture():
+    """Une culture sans fenetre d'alerte laisse la case vide, jamais un zero.
+
+    Le ble tendre a un echaudage et pas de stress thermique, la vigne seule a
+    un gel de dormance : c'est indicateurs.FENETRES qui en decide.
+    """
+    commune = {"code_insee": "51454", "nom": "Reims", "latitude": LATITUDE_REIMS}
+    with redirect_stderr(io.StringIO()):
+        lignes = dec.comparer_commune(commune, _dix_ans(REFERENCE), _dix_ans(PROJECTION))
+    par_culture = {l["id_culture"]: l for l in lignes if l["id_modele"] == MRI}
+
+    ble = par_culture["BLE_TENDRE_H"]
+    assert ble["stress_proj"] is None, ble
+    assert ble["echaudage_proj"] is not None, ble
+
+    vigne = par_culture["VIGNE"]
+    assert vigne["gel_dormance_proj"] is not None, vigne
+    assert par_culture["MAIS_GRAIN"]["gel_dormance_proj"] is None, par_culture["MAIS_GRAIN"]
+# ---------------------------------------------------------------------------
+# Controle des valeurs presentes mais fausses (qualite.py).
+# data/test/series-reims-2049-mars-corrompue.csv : mars 2049, MRI alteree a
+# sept endroits, CMCC intacte. Voir data/test/README.md.
+# ---------------------------------------------------------------------------
+
+def _jour(numero, t_min=5.0, t_max=10.0, precip=0.0):
+    return {"date": date(2049, 3, 1) + timedelta(days=numero - 1),
+            "t_min": t_min, "t_max": t_max, "precip": precip}
+
+
+def _resume(anomalies):
+    """Liste (type, premier jour, dernier jour, action), jours de mars 2049."""
+    return [(a["type"], a["date"].day, a["date_fin"].day, a["action"]) for a in anomalies]
+
+
+def test_series_versionnees_propres_aucune_anomalie():
+    """Les six fichiers propres ne declenchent rien : pas de fausse alerte."""
+    for chemin in SERIES_PROPRES:
+        for modele, serie in ind.lire_csv_contrat(chemin).items():
+            corrigee, anomalies = qualite.controler(serie)
+            assert anomalies == [], (os.path.basename(chemin), modele, anomalies[:2])
+            assert corrigee == serie, (os.path.basename(chemin), modele)
+
+
+def test_serie_corrompue_les_sept_anomalies_sont_detectees():
+    """La serie volontairement corrompue est detectee, anomalie par anomalie."""
+    s = ind.lire_csv_contrat(CORROMPUE)
+    _, anomalies = qualite.controler(s[MRI])
+    assert _resume(anomalies) == [
+        ("t_min_superieure_t_max", 4, 4, "ecarte"),      # 11.4 > 8.4
+        ("temperature_hors_bornes", 9, 9, "ecarte"),     # t_max = 99.9
+        ("temperature_hors_bornes", 12, 12, "ecarte"),   # t_min = -999.0
+        ("pluie_hors_bornes", 15, 15, "ecarte"),         # precip = -5.00
+        ("serie_constante", 17, 21, "ecarte"),           # 5 jours a 5.0 / 10.2
+        ("saut", 28, 28, "signale"),                     # t_max 11.0 -> 45.0
+        ("saut", 29, 29, "signale"),                     # t_max 45.0 -> 15.8
+    ], _resume(anomalies)
+    _, anomalies_cmcc = qualite.controler(s[CMCC])
+    assert anomalies_cmcc == [], anomalies_cmcc
+
+
+def test_valeurs_ecartees_valent_none_et_la_serie_d_entree_reste_intacte():
+    s = ind.lire_csv_contrat(CORROMPUE)
+    avant = [dict(j) for j in s[MRI]]
+    corrigee, _ = qualite.controler(s[MRI])
+    assert s[MRI] == avant, "controler ne doit pas modifier la serie d'entree"
+    par_jour = {j["date"].day: j for j in corrigee}
+    assert par_jour[4]["t_min"] is None and par_jour[4]["t_max"] is None   # inversion : les deux
+    assert par_jour[9]["t_max"] is None and par_jour[9]["t_min"] == 6.7    # seule la t_max
+    assert par_jour[12]["t_min"] is None and par_jour[12]["t_max"] == 14.2
+    assert par_jour[15]["precip"] is None and par_jour[15]["t_min"] == 1.4
+    for n in range(17, 22):
+        assert par_jour[n]["t_min"] is None and par_jour[n]["t_max"] is None, n
+    assert par_jour[28]["t_max"] == 45.0, "un saut est signale, la valeur est gardee"
+
+
+def test_valeur_ecartee_ne_compte_pas_comme_jour_de_gel():
+    """Le -999 compte comme gel sans controle, jamais apres.
+
+    Mars 2049, MRI corrompue, t_min < 0 : 1er mars (-3,1), 12 mars (-999,
+    fausse) et 22 mars (-0,5). Les 20 et 21 mars, vrais jours de gel, ont ete
+    remplaces par la serie constante : eux aussi sont ecartes.
+    """
+    brute = ind.lire_csv_contrat(CORROMPUE)[MRI]
+    corrigee, _ = qualite.controler(brute)
+    assert ind.jours_de_gel(brute, 0.0, 3, 3) == 3
+    assert ind.jours_de_gel(corrigee, 0.0, 3, 3) == 2
+
+
+def test_jours_ecartes_comptent_comme_manquants_pour_la_couverture():
+    """7 jours sans t_min sur 31 : 77,4 % de couverture, sous les 80 %."""
+    brute = ind.lire_csv_contrat(CORROMPUE)[MRI]
+    corrigee, _ = qualite.controler(brute)
+    assert ind.part_renseignee(brute, ("t_min",), 3, 3) == 1.0
+    assert abs(ind.part_renseignee(corrigee, ("t_min",), 3, 3) - 24 / 31) < 1e-9
+    assert ind.jours_de_gel(brute, 0.0, 3, 3, couverture_min=0.8) == 3
+    assert ind.jours_de_gel(corrigee, 0.0, 3, 3, couverture_min=0.8) is None
+
+
+def test_calculer_faits_ecarte_la_valeur_fausse_avant_le_calcul():
+    """Un -999 isole au printemps ne change pas le gel de la vigne dans les faits."""
+    propre = _annee()
+    sale = {m: [dict(j) for j in s] for m, s in propre.items()}
+    jour = next(j for j in sale[MRI] if j["date"] == date(2049, 4, 10))
+    assert jour["t_min"] > -2.0
+    jour["t_min"] = -999.0
+
+    def gel(series):
+        with redirect_stderr(io.StringIO()):
+            lignes = faits.calculer_faits("51454", "VIGNE", "PROJ_2041_2050", series, 49.2535)
+        return next(l["valeur"] for l in lignes
+                    if l["id_modele"] == MRI and l["indicateur"] == "gel")
+
+    brut = ind.indicateurs_culture(sale[MRI], "VIGNE", 49.2535, avertir=False)
+    brut_gel = next(v for n, v, _, _ in brut if n == "gel")
+    assert brut_gel == gel(propre) + 1, "sans controle le -999 compterait comme un gel"
+    assert gel(sale) == gel(propre)
+
+
+def test_limites_exactes_des_seuils():
+    """Les seuils sont stricts : sur la limite, rien ; au-dela, detection."""
+    assert qualite.SAUT_MAX == 25.0 and qualite.SERIE_CONSTANTE_JOURS == 5
+    # saut de 25,0 : pas signale. De 25,1 : signale.
+    _, a = qualite.controler([_jour(1, t_max=10.0), _jour(2, t_max=35.0)])
+    assert a == []
+    _, a = qualite.controler([_jour(1, t_max=10.0), _jour(2, t_max=35.1)])
+    assert _resume(a) == [("saut", 2, 2, "signale")]
+    # serie constante : 4 jours gardes, 5 jours ecartes
+    quatre = [_jour(n) for n in range(1, 5)]
+    corrigee, a = qualite.controler(quatre)
+    assert a == [] and corrigee == quatre
+    corrigee, a = qualite.controler([_jour(n) for n in range(1, 6)])
+    assert _resume(a) == [("serie_constante", 1, 5, "ecarte")]
+    assert all(j["t_min"] is None and j["t_max"] is None for j in corrigee)
+    # une date qui manque interrompt la suite : 3 jours + 3 jours = pas une serie de 5
+    deux_blocs = [_jour(n) for n in (1, 2, 3, 5, 6, 7)]
+    assert qualite.controler(deux_blocs)[1] == []
+    # bornes de temperature : incluses
+    for jour, attendu in ((_jour(1, t_max=60.0), []),
+                          (_jour(1, t_max=60.1), ["temperature_hors_bornes"]),
+                          (_jour(1, t_min=-90.0, t_max=5.0), []),
+                          (_jour(1, t_min=-90.1, t_max=5.0), ["temperature_hors_bornes"])):
+        _, a = qualite.controler([jour])
+        assert [x["type"] for x in a] == attendu, (jour, a)
+    # pluie : 0,0 est une vraie valeur, -0,01 est impossible
+    assert qualite.controler([_jour(1, precip=0.0)])[1] == []
+    assert _resume(qualite.controler([_jour(1, precip=-0.01)])[1]) == [("pluie_hors_bornes", 1, 1, "ecarte")]
+    # t_min == t_max n'est pas une inversion
+    assert qualite.controler([_jour(1, t_min=7.0, t_max=7.0)])[1] == []
+
+
+def test_valeurs_manquantes_ne_declenchent_rien_et_restent_none():
+    """Une case vide est l'affaire du controle de couverture, pas de celui-ci."""
+    serie = [_jour(1), _jour(2, t_min=None), _jour(3, t_max=None), _jour(4, precip=None)]
+    corrigee, a = qualite.controler(serie)
+    assert a == [] and corrigee == serie
+
+
+def test_avertir_ecrit_sur_la_sortie_d_erreur():
+    s = ind.lire_csv_contrat(CORROMPUE)
+    _, anomalies = qualite.controler(s[MRI])
+    tampon = io.StringIO()
+    with redirect_stderr(tampon):
+        n = qualite.avertir(anomalies, "51454 MRI")
+    sortie = tampon.getvalue()
+    assert n == 7
+    assert "2049-03-17 au 2049-03-21" in sortie and "valeur ecartee" in sortie
+    assert "valeur gardee" in sortie
 
 
 if __name__ == "__main__":
