@@ -2,10 +2,15 @@ from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, render_template, request, redirect, url_for
 import faits
-from dev import database, analyse
+from dev import database, analyse, client_openmeteo
+import logging
 
 load_dotenv(Path(__file__).resolve().parent / '.env')
 app = Flask(__name__)
+logging.getLogger('dev').setLevel(logging.INFO)
+if not logging.getLogger('dev').handlers:
+    logging.getLogger('dev').addHandler(logging.StreamHandler())
+    logging.getLogger('dev').propagate = False
 app.config['MAX_CONTENT_LENGTH'] = 4096
 LABELS = {'gdd':'Cumul thermique (GDD)', 'gel':'Jours de gel', 'gel_dormance':'Gel en dormance',
           'echaudage':'Jours d’échaudage', 'stress_thermique':'Stress thermique',
@@ -61,9 +66,16 @@ def evaluation():
             return erreur('Commune ou culture inconnue.',404)
         if cid not in faits.CULTURES_TRAITEES:
             return erreur('Les seuils de cette culture sont encore en cours de validation par le pôle DATA.',422)
-        lignes = analyse.analyser(ville,culture)
+        mesures = client_openmeteo.Mesures()
+        lignes = analyse.analyser(ville,culture, mesures=mesures)
         groupes, verdicts = presentation(lignes,culture['gdd_maturite_cj'])
-        return render_template('evaluation.html', ville=ville, culture=culture, groupes=groupes, verdicts=verdicts)
+        return render_template('evaluation.html', ville=ville, culture=culture, groupes=groupes, verdicts=verdicts, donnees_partielles=bool(mesures.valeurs_manquantes))
+    except client_openmeteo.ErreurClimat as exc:
+        app.logger.warning('Analyse climatique: %s', exc.code)
+        page, statut = erreur(exc.message, exc.status)
+        if exc.retry_after:
+            return page, statut, {'Retry-After': str(exc.retry_after)}
+        return page, statut
     except Exception as exc:
         # Ne jamais journaliser une URL API ou des identifiants.
         app.logger.warning('Analyse impossible (%s)', type(exc).__name__)
