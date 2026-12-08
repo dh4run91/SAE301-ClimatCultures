@@ -181,6 +181,42 @@ jamais 0. Elle vaut `None` dans le module et `NULL` en base, et s'affiche
 « non calculable ». Garder un seul contrôle, ou les deux, est une décision
 d'équipe prévue au jalon 4.
 
+**Valeurs présentes mais fausses : contrôle de qualité.** Une case pleine
+peut être fausse : `t_min` plus grande que `t_max`, un `-999` de remplissage,
+une série figée par un défaut de l'API. `qualite.py` contrôle chaque série
+avant le calcul, dans `calculer_faits`. Il ne lit que `t_min`, `t_max` et
+`precip` ; `t_moy` n'est pas contrôlée, parce que le module ne la lit pas.
+
+| Règle | Seuil | Décision |
+|---|---|---|
+| `t_min` > `t_max` | | **écarte** les deux valeurs du jour (on ne sait pas laquelle est fausse) |
+| Température impossible | hors de [−90 ; 60] °C | **écarte** la valeur |
+| Pluie impossible | négative, ou au-dessus de 2 000 mm en un jour | **écarte** la valeur |
+| Série constante | 5 jours de suite à `t_min` et `t_max` identiques | **écarte** les `t_min` et `t_max` de ces jours |
+| Saut anormal | plus de 25 °C d'un jour au suivant, sur `t_min` ou `t_max` | **signale**, garde la valeur |
+
+**Pourquoi écarter les uns et signaler l'autre.** Une valeur impossible est
+fausse à coup sûr : la garder fausserait le calcul sans qu'on le voie. Un saut
+de 25 °C est rare mais possible, et c'est précisément l'extrême qui compte
+dans un indicateur de gel ou de stress : l'écarter le ferait disparaître.
+Il est signalé sur la sortie d'erreur et listé par `python qualite.py
+fichier.csv`.
+
+**Une valeur écartée vaut `None`, jamais 0.** Le jour compte alors comme
+manquant : le contrôle de couverture (80 %) s'applique ensuite. L'ordre est :
+contrôle de qualité, puis couverture. Les seuils sont calibrés sur les séries
+versionnées, qui ne déclenchent aucune anomalie (`data/test/README.md`). Ce
+sont des choix d'équipe. Les familles de contrôles (valeur plausible, saut,
+persistance, cohérence interne) sont celles des contrôles qualité
+météorologiques usuels, par exemple Durre et al. (2010) pour GHCN-Daily et
+Zahumenský (2004) pour l'OMM ; leurs seuils ne se transposent pas tels quels
+à des données de modèle climatique.
+
+**Limite connue.** `proteger_manquants` (`dev/analyse.py`) lit le CSV brut :
+il ne voit pas les jours écartés par `qualite.py`. Dans l'application, un
+jour écarté n'entre que dans le contrôle de couverture à 80 %, et pas dans la
+règle « un seul jour manquant donne `None` ». Décision à prendre au jalon 4.
+
 La question de savoir qui construit `serie` reste ouverte (issue #88).
 
 ---
@@ -197,6 +233,7 @@ de l'équipe.
 | 2 | 30/11/2026 | section 5 : signatures réelles des fonctions, format du retour, affichage d'une valeur `NULL` |
 | 3 | 01/12/2026 | section 5 : les deux contrôles des données manquantes, leur ordre, celui qui fait foi |
 | 4 | 03/12/2026 | section 5 (issue #102) : fenêtres à cheval sur le 31 décembre moyennées par campagne complète ; `nb_annees` à `NULL` en base pour tout fait non calculable |
+| 5 | 07/12/2026 | section 5 : contrôle des valeurs présentes mais fausses (`qualite.py`), règles, seuils, décision écarter ou signaler, limite côté `proteger_manquants` |
 
 | Équipier | Pôle | Date | Accord |
 |---|---|---|---|

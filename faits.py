@@ -21,6 +21,7 @@ import sys
 from datetime import date
 
 import indicateurs as ind
+import qualite
 
 
 # Cultures dont tous les seuils sont tranches et sources (#96 : ble et
@@ -51,7 +52,7 @@ SQL_INSERT = (
 )
 
 
-def calculer_faits(id_commune, id_culture, id_horizon, series, latitude):
+def calculer_faits(id_commune, id_culture, id_horizon, series, latitude, avertir=True):
     """Calcule les lignes de Fact_Indicateur pour une selection.
 
     series : dictionnaire modele -> liste de jours, comme le renvoie
@@ -66,6 +67,12 @@ def calculer_faits(id_commune, id_culture, id_horizon, series, latitude):
     la ou le module renvoie 0. Il n'est jamais ecrit 0. Une fenetre qui
     traverse le 31 decembre est moyennee par campagne complete : sur une
     seule annee civile il n'y en a aucune, la valeur est donc None.
+
+    Chaque serie passe d'abord par qualite.controler : les valeurs impossibles
+    et les series constantes sont ecartees (None) avant le calcul, les sauts
+    sont seulement signales. Avec avertir a True, les anomalies sont ecrites
+    sur la sortie d'erreur ; faits.py ne les emet qu'une fois, pas une par
+    culture.
     """
     if id_culture not in CULTURES_TRAITEES:
         raise ValueError(f"{id_culture} : culture non traitee. "
@@ -73,6 +80,9 @@ def calculer_faits(id_commune, id_culture, id_horizon, series, latitude):
 
     lignes = []
     for id_modele, serie in series.items():
+        serie, anomalies = qualite.controler(serie)
+        if avertir:
+            qualite.avertir(anomalies, f"{id_commune} {id_horizon} {id_modele}")
         for nom, valeur, unite, nb_annees in ind.indicateurs_culture(
                 serie, id_culture, latitude, avertir=False):
             # Un fait non calculable porte NULL dans les deux colonnes. Le
@@ -207,7 +217,8 @@ def main():
     lignes = []
     for id_culture in CULTURES_TRAITEES:
         lignes += calculer_faits(COMMUNE_DEFAUT, id_culture, HORIZON_DEFAUT,
-                                 series, LATITUDE_DEFAUT)
+                                 series, LATITUDE_DEFAUT,
+                                 avertir=(id_culture == CULTURES_TRAITEES[0]))
     sys.stderr.flush()
 
     print(f"{'culture':<11} {'modele':<14} {'indicateur':<17} "
