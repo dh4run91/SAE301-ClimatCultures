@@ -1053,6 +1053,72 @@ def test_avertir_ecrit_sur_la_sortie_d_erreur():
     assert "valeur gardee" in sortie
 
 
+def test_decalage_et_faits_donnent_le_meme_gdd():
+    """Le GDD du tableau de synthese doit egaler le fait ecrit en base.
+
+    decalage.charger_series controle la serie, et faits.calculer_faits
+    controle aussi la sienne. Si l'un des deux ne le fait pas, les deux
+    livrables donnent deux nombres pour la meme chose. C'est arrive le
+    08/12/2026 : le tournesol a Brest lisait 1611.5 dans
+    livrables/decalage-zones-2050.csv et 1598.8 dans sql/05, de part et
+    d'autre du seuil de 1600, donc son classement changeait selon le
+    fichier qu'on ouvrait.
+
+    Un seul jour est faux ici, le 15 juin, dans la fenetre de degres-jours
+    du mais (avril a octobre) : il doit etre ecarte des deux cotes.
+
+    Les temperatures varient d'un jour au suivant, et ce n'est pas un detail :
+    avec des valeurs constantes, qualite ecarte la serie entiere au titre de
+    serie_constante, les deux GDD valent None et l'egalite verifiee devient
+    None == None, vraie meme sans le jour faux. L'assertion gdd_tableau
+    is not None garde cette porte fermee.
+    """
+    entete = "id_commune;date;id_horizon;id_modele;t_min;t_max;t_moy;precip\n"
+    lignes = [entete]
+    for n in range((date(2046, 1, 1) - date(2045, 1, 1)).days):
+        j = date(2045, 1, 1) + timedelta(days=n)
+        # t_min > t_max un seul jour : qualite doit ecarter les deux valeurs.
+        if j == date(2045, 6, 15):
+            t_min, t_max = 30.0, 10.0
+        else:
+            t_min, t_max = 10.0 + n % 3, 20.0 + n % 4
+        lignes.append(f"51454;{j.isoformat()};{dec.HORIZON_PROJ};{MRI};"
+                      f"{t_min};{t_max};15.0;0.0\n")
+
+    vrai_chemin = dec.chemin_export
+    with tempfile.TemporaryDirectory() as dossier:
+        chemin = os.path.join(dossier, "serie.csv")
+        with open(chemin, "w", encoding="utf-8", newline="\n") as f:
+            f.writelines(lignes)
+        try:
+            dec.chemin_export = lambda code, horizon: chemin
+            controlees = dec.charger_series("51454", dec.HORIZON_PROJ,
+                                            avertir=False)
+        finally:
+            dec.chemin_export = vrai_chemin
+
+        brutes = ind.lire_csv_contrat(chemin)
+
+    # Ce que le tableau de synthese affiche.
+    gdd_tableau, _verdict = ind.verdict(controlees[MRI], "MAIS_GRAIN",
+                                        LATITUDE_REIMS)
+    # Ce que calculer_faits ecrit dans Fact_Indicateur, a partir du brut.
+    faits_lignes = faits.calculer_faits("51454", "MAIS_GRAIN", dec.HORIZON_PROJ,
+                                        brutes, LATITUDE_REIMS, avertir=False)
+    gdd_base = [l["valeur"] for l in faits_lignes if l["indicateur"] == "gdd"]
+
+    assert len(gdd_base) == 1, gdd_base
+    # Sans ca, un None des deux cotes suffirait a faire passer le test.
+    assert gdd_tableau is not None, "serie entierement ecartee : le test ne prouve rien"
+    assert gdd_tableau == gdd_base[0], (gdd_tableau, gdd_base[0])
+
+    # Et le jour faux a bien ete ecarte, sinon le test ne prouverait rien.
+    faux = [j for j in controlees[MRI] if j["date"] == date(2045, 6, 15)]
+    assert len(faux) == 1 and faux[0]["t_min"] is None and faux[0]["t_max"] is None
+    gdd_brut, _ = ind.verdict(brutes[MRI], "MAIS_GRAIN", LATITUDE_REIMS)
+    assert gdd_brut != gdd_tableau, "la serie brute donne le meme GDD : le jour faux ne compte pas"
+
+
 if __name__ == "__main__":
     tests = [(nom, f) for nom, f in sorted(globals().items())
              if nom.startswith("test_") and callable(f)]
