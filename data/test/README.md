@@ -10,6 +10,7 @@ SAÉ 3.01 « Climat & Cultures », équipe 9, pôle DATA. Jalon 2.
 | `series-reims-mars-2049.csv` | Extrait de mars 2049, 62 lignes, vérifiable à la main |
 | `series-reims-2049-mars-valeurs-manquantes.csv` | Mars 2049, les deux modèles, cinq cases vidées chez MRI. 62 lignes |
 | `series-reims-2049-ete-sans-gel.csv` | Juin à août 2049, les deux modèles, sans aucune case vide. 184 lignes |
+| `series-reims-2049-mars-corrompue.csv` | Mars 2049, les deux modèles, sept altérations chez MRI : des valeurs présentes mais fausses. 62 lignes |
 | `series-reims-2011-2020-reference.csv` | Reims, 2011 à 2020, horizon `REF_2011_2020`, les deux modèles. 7 306 lignes |
 | `series-reims-2041-2050-projection.csv` | Reims, 2041 à 2050, horizon `PROJ_2041_2050`, les deux modèles. 7 304 lignes |
 | `README.md` | Les valeurs attendues et comment les contrôler |
@@ -209,6 +210,54 @@ manquant. Seules les cases vides le sont.
 
 Le seuil `COUVERTURE_MIN` est provisoire, à confirmer ou à assumer comme choix
 d'équipe (voir l'issue).
+
+### Les valeurs présentes mais fausses
+
+Le contrôle de couverture repère les cases vides. `qualite.py` repère les
+cases pleines qui ne peuvent pas être vraies. Il écarte ce qui est impossible
+(la valeur devient `None`, jamais 0) et signale seulement ce qui est
+suspect.
+
+`series-reims-2049-mars-corrompue.csv` reprend les 62 lignes de mars 2049.
+CMCC est intact. Chez MRI, neuf jours ont été modifiés, d'où sept anomalies
+(le 17 mars valait déjà 5,0 / 10,2, il n'a pas été touché) :
+
+| Jour | Champ modifié | Valeur d'origine | Valeur écrite | Anomalie détectée | Décision |
+|---|---|---|---|---|---|
+| 2049-03-04 | `t_min` | 0,4 | 11,4 | `t_min` > `t_max` (8,4) | écarte `t_min` et `t_max` |
+| 2049-03-09 | `t_max` | 15,1 | 99,9 | hors de [−90 ; 60] | écarte `t_max` |
+| 2049-03-12 | `t_min` | 6,1 | −999,0 | hors de [−90 ; 60] | écarte `t_min` |
+| 2049-03-15 | `precip` | 0,00 | −5,00 | pluie négative | écarte `precip` |
+| 2049-03-17 au 21 | `t_min`, `t_max` | variables | 5,0 / 10,2 | 5 jours identiques de suite | écarte les 5 jours |
+| 2049-03-28 | `t_max` | 14,9 | 45,0 | saut de 11,0 à 45,0, puis de 45,0 à 15,8 | signale deux sauts, garde la valeur |
+
+Les seuils sont calibrés sur les trois séries complètes (2011-2020,
+2041-2050 et 2049), qui ne déclenchent aucune anomalie :
+
+| Mesure sur les séries propres | Maximum observé | Seuil retenu |
+|---|---|---|
+| Écart d'un jour au suivant, `t_min` ou `t_max` | 17,2 °C (`t_max`, MRI, du 16 au 17 août 2041, de 40,0 à 22,8) | signalé au-delà de **25 °C** |
+| Jours de suite à `t_min` et `t_max` identiques | 2 | écartés à partir de **5** |
+| Températures | −11,2 °C à 43,0 °C | écartées hors de **[−90 ; 60]** |
+| Pluie d'un jour | 83,7 mm | écartée hors de **[0 ; 2 000]** |
+
+Ce sont des choix d'équipe, avec de la marge sur les données propres : une
+série réelle plus extrême que les nôtres pourrait demander de les revoir.
+
+Ce qui se vérifie à la main sur ce fichier :
+
+```bash
+python qualite.py data/test/series-reims-2049-mars-corrompue.csv
+```
+
+Le script liste sept anomalies pour MRI, zéro pour CMCC, et rend le code 1.
+Sur un fichier propre, il rend 0.
+
+Effet sur les indicateurs, mars 2049, MRI, jours avec `t_min` < 0 °C :
+**3** sans contrôle (1er mars, le −999 du 12 mars, 22 mars) et **2** avec
+(le −999 est écarté). La couverture de `t_min` passe de 100 % à **77,4 %**
+(24 jours sur 31), donc sous les 80 % : avec `couverture_min = 0.8`, le gel
+vaut `None`. Les jours écartés comptent comme des jours manquants.
 
 ### La fenêtre que la série ne couvre pas
 
