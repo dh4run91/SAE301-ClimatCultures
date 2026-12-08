@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import faits
 import indicateurs as ind
+import qualite
 from referentiel import (HORIZON_PROJ, HORIZON_REF, chemin_export,
                          lire_communes)
 
@@ -77,12 +78,30 @@ ALERTES = {
 }
 
 
-def charger_series(code_insee, id_horizon):
-    """Renvoie modele -> jours, ou None si l'export manque."""
+def charger_series(code_insee, id_horizon, avertir=True):
+    """Renvoie modele -> jours controles par qualite, ou None si l'export manque.
+
+    Le controle a lieu ici, une fois par commune, horizon et modele, et la
+    serie controlee sert ensuite a tout : aux verdicts, aux alertes et aux
+    faits. Sans ca, le tableau de synthese se calculerait sur la serie brute
+    alors que faits.calculer_faits controle la sienne, et les deux livrables
+    donneraient deux nombres differents pour la meme chose.
+
+    qualite.controler ignore les valeurs deja a None, donc le second controle
+    que fait calculer_faits ne trouve plus rien : on lui passe avertir=False
+    pour ne pas repeter les memes anomalies une fois par culture.
+    """
     chemin = chemin_export(code_insee, id_horizon)
     if not os.path.exists(chemin):
         return None
-    return ind.lire_csv_contrat(chemin)
+
+    series = {}
+    for id_modele, serie in ind.lire_csv_contrat(chemin).items():
+        serie, anomalies = qualite.controler(serie)
+        if avertir:
+            qualite.avertir(anomalies, f"{code_insee} {id_horizon} {id_modele}")
+        series[id_modele] = serie
+    return series
 
 
 def mesurer(serie, id_culture, latitude):
@@ -247,9 +266,11 @@ def main():
             for id_horizon, series in ((HORIZON_REF, series_ref),
                                        (HORIZON_PROJ, series_proj)):
                 for id_culture in faits.CULTURES_TRAITEES:
+                    # avertir=False : les series sont deja controlees par
+                    # charger_series, qui a signale les anomalies une fois.
                     tous_faits += faits.calculer_faits(
                         commune["code_insee"], id_culture, id_horizon,
-                        series, commune["latitude"])
+                        series, commune["latitude"], avertir=False)
 
     if manquants:
         print("Exports manquants, communes ignorées :", file=sys.stderr)
