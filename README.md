@@ -1,5 +1,7 @@
 # SAE301-ClimatCultures
 
+**Application déployée : https://saeclimatcultures.alwaysdata.net/**
+
 SAÉ 3.01 « Climat & Cultures », BUT Informatique, IUT Créteil-Vitry, équipe 9.
 
 Application qui croise des projections climatiques avec des seuils
@@ -48,11 +50,16 @@ Comptages attendus après chargement : 16 communes réparties sur 10 régions,
 
 ```
 python test/test_indicateurs.py
+python -m unittest discover -s test -p test_dev.py
+python -m unittest discover -s test -p "test_api*.py"
 ```
 
-Sortie attendue : un bilan `N / N tests reussis`, les deux nombres égaux.
+Sortie attendue : un bilan `N / N tests reussis`, les deux nombres égaux. La
+seconde suite (application et client de `dev/`, demande Flask) doit finir par
+`OK`. Elle est actuellement en échec sur `test_non_valide` (503 au lieu de
+422), voir l’issue #113. Les suites se relancent après chaque fusion.
 
-Le fichier a son propre lanceur : pytest n'est pas nécessaire, il n'y a rien
+Le premier fichier a son propre lanceur : pytest n'est pas nécessaire, il n'y a rien
 à installer. `pytest test/` échoue à la collecte à cause de
 `test/test_cle.py`, un script qui vérifie la clé API et non un test
 unitaire.
@@ -72,6 +79,42 @@ argument, le fichier indiqué.
 
 `indicateurs.py` n'utilise que la bibliothèque standard : `csv`, `json`,
 `math`, `os`, `sys`, `datetime`.
+
+## Changer un seuil
+
+Les seuils de chaque culture sont écrits à trois endroits. Les modifier tous
+les trois, dans cet ordre :
+
+1. `data/referentiel-cultures-v2.csv`, le référentiel sourcé ;
+2. `sql/02-insertion-dimensions.sql`, qui remplit `Dim_Culture`, lue par
+   l'application ;
+3. le dictionnaire `CULTURES` de `indicateurs.py`, lu par le calcul des faits.
+
+Avant de committer :
+
+```
+python controle_seuils.py
+```
+
+Après avoir rechargé la base :
+
+```
+python controle_seuils.py --base
+```
+
+La première commande compare les trois fichiers, sans base de données. La
+seconde ajoute la table `Dim_Culture` et détecte une modification faite à la
+main dans phpMyAdmin.
+
+`--base` contrôle la base que désigne `.env`, donc la base locale depuis un
+poste. Pour contrôler la base déployée, il faut lancer la commande sur
+AlwaysData en SSH, ou recharger `sql/02` et comparer sur place. Le plan
+gratuit interdit toute connexion MySQL distante.
+
+La duplication est assumée : si le calcul lisait ses seuils en base, les
+tests ne pourraient plus tourner sans une base MySQL, que n'a pas un
+correcteur qui clone le dépôt.
+
 
 ## Source des données
 
