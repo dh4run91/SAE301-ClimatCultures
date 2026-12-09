@@ -5,6 +5,7 @@ import json
 import logging
 import math
 import os
+import sys
 import tempfile
 import time
 from contextlib import contextmanager
@@ -19,6 +20,11 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / '.env')
 CACHE_DIR = str(ROOT / 'data' / 'cache')
+
+# Les jeux de test sont des preuves versionnées, jamais des destinations d’export.
+RACINE = ROOT
+DOSSIER_EXPORT = RACINE / 'data' / 'export'
+DOSSIER_JEUX_DE_TEST = RACINE / 'data' / 'test'
 CACHE_MAX = 8 * 1024 * 1024
 CACHE_TTL = 30 * 86400
 MAX_RESPONSE = 2 * 1024 * 1024
@@ -384,15 +390,35 @@ def _appeler_openmeteo(latitude, longitude, start_date, end_date, id_modele, *, 
         lock.__exit__(None, None, None)
 
 
+def _verifier_destination(chemin: Path, ecraser: bool) -> None:
+    """Protège les jeux de test et les fichiers existants avant tout appel réseau."""
+    resolu = chemin.resolve()
+    dossier_test = DOSSIER_JEUX_DE_TEST.resolve()
+    if resolu == dossier_test or dossier_test in resolu.parents:
+        raise ValueError(
+            f"Ecriture refusee dans {DOSSIER_JEUX_DE_TEST} : les jeux de test sont "
+            f"des preuves versionnees. Exporte dans {DOSSIER_EXPORT}, puis copie le fichier a la main.")
+    if resolu.exists() and not ecraser:
+        raise FileExistsError(
+            f"{resolu} existe deja. Ajoute --ecraser (ou ecraser=True) pour le remplacer.")
+
+
 def exporter_series_csv(id_commune, latitude, longitude, start_date, end_date,
-                         id_horizon='PROJ_2041_2050', chemin_csv='data/test/series-export.csv', *, deadline=None, mesures=None, session=None):
+                         id_horizon='PROJ_2041_2050', chemin_csv=None, ecraser=False, *, deadline=None, mesures=None, session=None):
+    """Exporte les deux modèles hors de data/test/, sans écrasement implicite."""
     deadline = time.monotonic() + budget_analyse() if deadline is None else deadline
     mesures = Mesures() if mesures is None else mesures
+    code = formater_insee(id_commune)
+    if chemin_csv is None:
+        chemin_csv = DOSSIER_EXPORT / f'series-{code}-{start_date}-{end_date}.csv'
+    path = Path(chemin_csv)
+    chemin_elevation = path.with_suffix('.elevation.json')
+    _verifier_destination(path, ecraser)
+    _verifier_destination(chemin_elevation, ecraser)
     if session is None:
         with requests.Session() as s:
             return exporter_series_csv(id_commune, latitude, longitude, start_date, end_date, id_horizon, chemin_csv,
-                                       deadline=deadline, mesures=mesures, session=s)
-    code = formater_insee(id_commune)
+                                       ecraser=ecraser, deadline=deadline, mesures=mesures, session=s)
     lignes = ['id_commune;date;id_horizon;id_modele;t_min;t_max;t_moy;precip']
     elevation = None
     for modele in MODELES_CONTRAT:
@@ -403,11 +429,17 @@ def exporter_series_csv(id_commune, latitude, longitude, start_date, end_date,
         for d, lo, hi, moy, pluie in zip(daily['time'], *(daily[k] for k in VARIABLES)):
             lignes.append(';'.join((code,d,id_horizon,modele,formater_valeur(lo),formater_valeur(hi),formater_valeur(moy),formater_valeur(pluie,2))))
     restant(deadline)
-    path = Path(chemin_csv)
+    # Revérifie les destinations après les appels réseau. Le mode x protège
+    # aussi contre une création concurrente sans autorisation d'écrasement.
+    _verifier_destination(path, ecraser)
+    _verifier_destination(chemin_elevation, ecraser)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text('\n'.join(lignes)+'\n', encoding='utf-8')
-    (path.parent / f'elevation-{code}.json').write_text(json.dumps({'id_commune':code,'elevation':elevation}), encoding='utf-8')
-    return chemin_csv
+    mode = 'w' if ecraser else 'x'
+    with path.open(mode, encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(lignes) + '\n')
+    with chemin_elevation.open(mode, encoding='utf-8') as f:
+        json.dump({'id_commune': code, 'elevation': elevation}, f, ensure_ascii=False, indent=2)
+    return str(path)
 
 
 def verifier_cache_ecriture():
@@ -426,4 +458,4 @@ def verifier_cache_ecriture():
 
 
 if __name__ == '__main__':
-    print(exporter_series_csv('51454',49.2583,4.0317,'2049-01-01','2049-12-31',chemin_csv='data/test/series-reims-2049-complete.csv'))
+    print(exporter_series_csv('51454',49.2583,4.0317,'2049-01-01','2049-12-31',ecraser='--ecraser' in sys.argv[1:]))
