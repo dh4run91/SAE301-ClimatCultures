@@ -1,0 +1,19 @@
+.env
+*.key
+credentials.json
+venv/
+__pycache__/
+node_modules/
+.DS_Store
+Thumbs.db
+.venv/
+.idea/
+.vscode/
+*.pyc
+
+# cache genere par le client API
+data/cache/
+dev/data/cache/
+
+# exports du client API (a copier a la main dans data/test/ si on veut les versionner)
+data/export/
