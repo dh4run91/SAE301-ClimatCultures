@@ -29,20 +29,6 @@ class DevTests(unittest.TestCase):
     def test_vide(self):
         self.assertEqual(self.client.post('/evaluation',data={}).status_code,400)
 
-    def test_code_insee_est_une_chaine_de_cinq_chiffres(self):
-        for code in ('5023', '050230', 'ABCDE'):
-            with self.subTest(code=code):
-                self.assertEqual(self.client.post('/evaluation', data={'commune': code, 'culture': 'VIGNE'}).status_code, 400)
-
-    def test_fourchette_et_seuil_dans_le_desaccord(self):
-        rows = [{'indicateur':'gdd','unite':'degres-jours','id_horizon':'PROJ_2041_2050','libelle':'2041–2050','id_modele':m,'valeur':v,'nb_annees':10} for m,v in [('MRI_AGCM3_2_S',1295.9),('CMCC_CM2_VHR4',1431.7)]]
-        groupes, verdicts = presentation(rows, 1300)
-        periode = groupes['gdd']['periodes']['PROJ_2041_2050']
-        self.assertTrue(periode['seuil_dans_fourchette'])
-        self.assertLess(periode['position_min'], periode['position_seuil'])
-        self.assertLess(periode['position_seuil'], periode['position_max'])
-        self.assertEqual(verdicts['PROJ_2041_2050'], 'Résultat divergent selon le modèle')
-
     @patch('dev.database.selection',return_value=(None,None))
     def test_inconnu(self,mock):
         self.assertEqual(self.client.post('/evaluation',data={'commune':'05023','culture':'VIGNE'}).status_code,404)

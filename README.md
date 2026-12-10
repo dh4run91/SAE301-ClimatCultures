@@ -130,13 +130,3 @@ Ce sont des projections, pas des prévisions.
 ## J4 — Robustesse API (#99)
 
 Voir [la procédure de tests, mesures et préchauffage](docs/robustesse-api-j4.md).
-
-
-## Authentification (issue sécurité)
-
-Pour activer les comptes, exécuter `sql/03-tables-rgpd.sql` après la création
-des tables de référence. Renseigner `FLASK_SECRET_KEY` dans `.env` avec une
-clé aléatoire longue (ne jamais la committer). Les mots de passe sont stockés
-sous forme d'empreinte Werkzeug, les requêtes SQL utilisent des paramètres,
-et les sessions sont enregistrées dans `Session_Visiteur` avec une expiration
-de 30 jours. Les codes INSEE restent des chaînes de cinq chiffres.
