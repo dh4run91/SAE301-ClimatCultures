@@ -33,9 +33,23 @@ class DevTests(unittest.TestCase):
     def test_inconnu(self,mock):
         self.assertEqual(self.client.post('/evaluation',data={'commune':'05023','culture':'VIGNE'}).status_code,404)
 
-    @patch('dev.database.selection',return_value=(VILLE,{'id_culture':'TOURNESOL'}))
-    def test_non_valide(self,mock):
-        self.assertEqual(self.client.post('/evaluation',data={'commune':'05023','culture':'TOURNESOL'}).status_code,422)
+    @patch('faits.CULTURES_TRAITEES', ('MAIS_GRAIN', 'VIGNE'))
+    @patch('dev.database.selection', return_value=(VILLE, {'id_culture':'TOURNESOL'}))
+    @patch('dev.analyse.analyser')
+    def test_non_valide(self, mock_analyse, mock_selection):
+        r = self.client.post('/evaluation', data={'commune':'05023','culture':'TOURNESOL'})
+        self.assertEqual(r.status_code, 422)
+        mock_analyse.assert_not_called()
+
+    def test_tournesol_valide(self):
+        culture = {'id_culture':'TOURNESOL', 'nom':'Tournesol', 'gdd_maturite_cj':1500}
+        with patch('dev.database.selection', return_value=(VILLE, culture)), \
+                patch('dev.analyse.analyser', return_value=[]) as mock_analyse:
+            r = self.client.post('/evaluation', data={'commune':'05023','culture':'TOURNESOL'})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b'Tournesol', r.data)
+        mock_analyse.assert_called_once()
+        self.assertEqual(mock_analyse.call_args.args, (VILLE, culture))
 
     @patch('dev.analyse.analyser',side_effect=RuntimeError('secret'))
     @patch('dev.database.selection',return_value=(VILLE,CULTURE))

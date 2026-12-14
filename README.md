@@ -55,9 +55,10 @@ python -m unittest discover -s test -p "test_api*.py"
 ```
 
 Sortie attendue : un bilan `N / N tests reussis`, les deux nombres égaux. La
-seconde suite (application et client de `dev/`, demande Flask) doit finir par
-`OK`. Elle est actuellement en échec sur `test_non_valide` (503 au lieu de
-422), voir l’issue #113. Les suites se relancent après chaque fusion.
+seconde suite (application et client de `dev/`, demande Flask) et la suite
+API doivent finir par `OK`. Le test `test_non_valide` simule une culture non
+prise en charge, indépendamment des cultures disponibles (#113). Les suites
+se relancent après chaque fusion.
 
 Le premier fichier a son propre lanceur : pytest n'est pas nécessaire, il n'y a rien
 à installer. `pytest test/` échoue à la collecte à cause de
