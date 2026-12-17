@@ -4,6 +4,10 @@ from flask import Flask, render_template, request, redirect, url_for
 import faits
 from dev import database, analyse, client_openmeteo
 import logging
+import os
+import re
+from datetime import timedelta
+from dev.auth import installer
 
 load_dotenv(Path(__file__).resolve().parent / '.env')
 app = Flask(__name__)
@@ -12,6 +16,12 @@ if not logging.getLogger('dev').handlers:
     logging.getLogger('dev').addHandler(logging.StreamHandler())
     logging.getLogger('dev').propagate = False
 app.config['MAX_CONTENT_LENGTH'] = 4096
+app.config.update(SECRET_KEY=os.getenv('FLASK_SECRET_KEY') or None,
+                  SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
+                  SESSION_COOKIE_SECURE=os.getenv('SESSION_COOKIE_SECURE', '1') != '0',
+                  PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+                  SESSION_REFRESH_EACH_REQUEST=False)
+installer(app)
 LABELS = {'gdd':'Cumul thermique (GDD)', 'gel':'Jours de gel', 'gel_dormance':'Gel en dormance',
           'echaudage':'Jours d’échaudage', 'stress_thermique':'Stress thermique',
           'bilan_hydrique':'Bilan hydrique', 'precipitations':'Précipitations', 'et0_hargreaves':'Évapotranspiration estimée'}
@@ -58,8 +68,8 @@ def evaluation():
     cid = request.form.get('culture','').strip()
     def erreur(message, status):
         return render_template('erreur.html', message=message, commune=code, culture=cid), status
-    if len(code)!=5 or not code.isalnum() or not cid or len(cid)>20:
-        return erreur('Sélectionnez une commune et une culture valides.',400)
+    if not re.fullmatch(r'(?:[0-9]{5}|2[AB][0-9]{3})', code) or not re.fullmatch(r'[A-Z][A-Z0-9_]{0,19}', cid):
+        return render_template('erreur.html', message='Sélectionnez une commune et une culture valides.'), 400
     try:
         ville, culture = database.selection(code,cid)
         if not ville or not culture:
