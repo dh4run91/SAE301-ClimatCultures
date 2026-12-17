@@ -13,7 +13,8 @@ ClimAgricole conserve le contrat CSV et les fonctions DATA (`faits.py`, `indicat
 | HTTP 429 | Pas de nouvelle tentative immédiate ; respect de `Retry-After` (60 s par défaut, plafonné à 7 jours), délai partagé via le cache, réponse 503 avec en-tête Retry-After. Les entrées déjà en cache restent utilisables. |
 | 401/403 | Message de configuration sans révéler la clé. Pas de nouvelle tentative ni bascule silencieuse vers l'offre publique. |
 | JSON non valide, tableau absent/tronqué, dates manquantes/dupliquées, série requise entièrement NULL, valeurs non finies | Refus de la réponse (502) et pas de mise en cache ni d'écriture partielle des faits. |
-| Quelques valeurs NULL | Indication visible dans les résultats, indicateurs dont une donnée nécessaire manque dans la fenêtre marqués non calculables. Pas de mise en cache de ces réponses partielles. |
+| Quelques valeurs NULL | Indication visible dans les résultats, indicateurs dont une donnée nécessaire manque dans la fenêtre marqués non calculables. Pas de mise en cache si les NULL sont la seule anomalie. |
+| Température minimale supérieure à la maximale (#134) | Les trois températures de la journée sont neutralisées (`None`, cases CSV vides) ; la date et la pluie restent intactes. Si la série reste exploitable, elle est conservée 24 h en cache, même si d’autres valeurs NULL y figurent. Le compteur et l’avertissement restent actifs sur lecture du cache. |
 | Cache corrompu ou expiré | Nouvelle récupération si possible. Pas de valeurs inventées. |
 | Cache non inscriptible | Journal technique, analyse possible via l'API sans cache. La commande `check` doit impérativement passer avant démonstration. |
 | Analyse concurrente | Verrou non bloquant dans un worker et verrou fichier entre workers lorsque le cache est accessible ; message « autre analyse en cours ». |
@@ -22,7 +23,7 @@ Le budget utilise une horloge monotone et est vérifié entre les opérations et
 
 ## Cache
 
-`data/cache/` (chemin absolu à partir du projet, indépendant du dossier courant), fichiers JSON gzip, clé SHA-256 des paramètres sans secret, durée de validité 30 jours, budget 8 Mio pour les entrées JSON/gzip, éviction des plus anciennes. Les anciens fichiers du MVP sont réutilisés/migrés si encore valides. Écriture atomique, verrou OS partagé entre workers Linux et Windows. La limite de 8 Mio ne couvre pas les journaux ni les fichiers temporaires résiduels d'un arrêt brutal. Aucun changement aux séries CSV de démonstration. Le cache ne doit jamais être commité.
+`data/cache/` (chemin absolu à partir du projet, indépendant du dossier courant), fichiers JSON gzip, clé SHA-256 des paramètres sans secret, durée de validité 30 jours (24 h pour les séries comportant des inversions neutralisées, #134), budget 8 Mio pour les entrées JSON/gzip, éviction des plus anciennes. Les anciens fichiers du MVP sont réutilisés/migrés si encore valides. Écriture atomique, verrou OS partagé entre workers Linux et Windows. La limite de 8 Mio ne couvre pas les journaux ni les fichiers temporaires résiduels d'un arrêt brutal. Aucun changement aux séries CSV de démonstration. Le cache ne doit jamais être commité.
 
 ## Tests automatisés
 
@@ -38,6 +39,48 @@ python -m unittest discover -s test -p 'test_api*.py'
 Ne pas lancer une découverte non filtrée : `test/test_cle.py`, fourni par DATA, appelle l'API Anthropic et consomme le budget de l'équipe.
 
 Le test `test_coupure_reseau_reelle_dans_client_simule` simule une coupure au niveau HTTP (Requests), traverse la route Flask, vérifie le message clair, l'absence de fuite de clé et l'absence d'écriture des faits. Les deux tests de parcours complet utilisent des réponses synthétiques explicitement réservées aux tests et une base simulée ; ils vérifient le vrai code CSV/DATA et le cache, pas l'exactitude des projections réelles. Aucun appel réseau dans ces tests.
+
+## Correction des inversions de température (#134)
+
+Le modèle `CMCC_CM2_VHR4` a renvoyé pour Briançon (`05023`), le
+24/01/2011, une température minimale de -1,6 °C et une maximale de
+-2,2 °C. La validation rejetait alors tout l’horizon 2011–2020.
+
+La neutralisation se fait avant l’export CSV, en accord avec le contrôle
+`qualite.controler` du pôle DATA. On ne permute ni ne reconstitue les
+valeurs. Les jours sont conservés pour le contrôle de couverture. Les
+indicateurs nécessitant une donnée absente dans leur fenêtre restent non
+calculables selon la protection DEV existante (#127). Une pluie valide
+n'est plus invalidée par cette seule protection si les températures du
+jour manquent. Le module DATA conserve ses propres règles de couverture.
+Les réponses structurellement incorrectes, les valeurs non finies, les
+pluies négatives ou les variables indispensables entièrement manquantes
+restent refusées, y compris après neutralisation.
+
+Un marqueur interne en cache liste les dates neutralisées ; il est créé
+par le client, contrôlé à la lecture et jamais accepté depuis l’API.
+Les journaux indiquent le nombre de jours neutralisés, le modèle, la
+période et la première date, sans clé ni URL. La durée de 24 h évite des
+appels répétitifs tout en permettant de réessayer les données corrigées.
+
+Vérifier sans réseau ni MySQL :
+
+```bash
+python -m unittest discover -s test -p test_api_incoherences.py -v
+```
+
+Puis vérifier avec WAMP et `python app.py` : lancer Briançon × vigne,
+contrôler l’affichage des résultats et l’avertissement sur les données
+manquantes, puis refaire la même analyse. Le journal doit signaler les
+inversions lors des appels à froid ; à chaud, viser `appels=0 hits=4`,
+avec `valeurs_manquantes` toujours positif si des inversions ont été
+neutralisées. Une autre anomalie (hors du périmètre de #134) peut encore
+empêcher l’analyse ou la mise en cache d’une série. Ne pas supprimer le
+cache existant pour ce test.
+
+Sur AlwaysData, la commande `python -m dev.cache_cli warm 05023` accepte
+les séries neutralisées et annonce leurs limites si les quatre entrées
+sont présentes. Elle échoue toujours si une série manque réellement.
 
 ## Validation sur AlwaysData (à exécuter par l'équipe)
 

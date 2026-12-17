@@ -27,6 +27,9 @@ DOSSIER_EXPORT = RACINE / 'data' / 'export'
 DOSSIER_JEUX_DE_TEST = RACINE / 'data' / 'test'
 CACHE_MAX = 8 * 1024 * 1024
 CACHE_TTL = 30 * 86400
+# Une série neutralisée est réessayée plus tôt qu’une série complète.
+CACHE_TTL_PARTIEL = 86400
+ANOMALIES_CACHE = "_jours_temperatures_incoherentes"
 MAX_RESPONSE = 2 * 1024 * 1024
 MODELES_CONTRAT = ('MRI_AGCM3_2_S', 'CMCC_CM2_VHR4')
 HORIZONS_CONTRAT = ('REF_2011_2020', 'PROJ_2041_2050')
@@ -105,8 +108,23 @@ def _chemin_cache(params):
     return Path(CACHE_DIR) / (empreinte + '.json.gz')
 
 
-def _valider(data, params):
-    """Structure stricte, dates exactes et valeurs numériques finies. NULL isolés autorisés."""
+def _compter_manquants(data):
+    return sum(v is None for k in VARIABLES for v in data['daily'][k])
+
+
+def _cache_autorise(data, manquants):
+    # Les NULL isolés fournis seuls par l'API restent non cachés (#99).
+    # Exception #134 : réponse structurée comportant des inversions neutralisées.
+    return not manquants or bool(data.get(ANOMALIES_CACHE))
+
+
+def _valider(data, params, *, depuis_cache=False):
+    """Valide la structure et neutralise les inversions t_min > t_max (#134).
+
+    Les trois températures du jour deviennent None, jamais des valeurs
+    inventées. La pluie et la date restent intactes. Le marqueur interne
+    distingue les séries neutralisées des autres réponses partielles.
+    """
     try:
         debut, fin = date.fromisoformat(params['start_date']), date.fromisoformat(params['end_date'])
         n = (fin - debut).days + 1
@@ -116,28 +134,55 @@ def _valider(data, params):
         dates = [(debut + timedelta(days=i)).isoformat() for i in range(n)]
         if daily['time'] != dates:
             raise ValueError
-        manquants = 0
         for k in VARIABLES:
             vals = daily[k]
             if not isinstance(vals, list) or len(vals) != n:
                 raise ValueError
             for v in vals:
-                if v is None:
-                    manquants += 1
-                elif type(v) not in (int, float) or not math.isfinite(v) or (k == 'precipitation_sum' and v < 0):
+                if v is not None and (type(v) not in (int, float) or not math.isfinite(v)
+                                      or (k == 'precipitation_sum' and v < 0)):
                     raise ValueError
-            if k != 'temperature_2m_mean' and all(v is None for v in vals):
-                raise ValueError
-        for lo, hi in zip(daily[VARIABLES[0]], daily[VARIABLES[1]]):
-            if lo is not None and hi is not None and lo > hi:
-                raise ValueError
         units = data.get('daily_units')
         if units is not None and any(units.get(k) != u for k,u in zip(VARIABLES, ('°C','°C','°C','mm'))):
             raise ValueError
         elevation = data.get('elevation')
         if elevation is not None and (type(elevation) not in (int,float) or not math.isfinite(elevation)):
             raise ValueError
-        return manquants
+
+        # Le marqueur n'est jamais accepté depuis une réponse HTTP : il est
+        # calculé ici. En cache, on vérifie qu'il désigne bien des jours dont
+        # les trois températures ont été neutralisées.
+        inversions = [i for i, (lo, hi) in enumerate(zip(daily[VARIABLES[0]], daily[VARIABLES[1]]))
+                      if lo is not None and hi is not None and lo > hi]
+        if depuis_cache:
+            marqueur = data.get(ANOMALIES_CACHE, [])
+            indices = {jour: i for i, jour in enumerate(dates)}
+            if (inversions or not isinstance(marqueur, list)
+                    or not all(isinstance(jour, str) and jour in indices for jour in marqueur)
+                    or len(set(marqueur)) != len(marqueur)
+                    or any(daily[k][indices[jour]] is not None
+                           for jour in marqueur for k in VARIABLES[:3])):
+                raise ValueError
+        else:
+            data.pop(ANOMALIES_CACHE, None)
+            if inversions:
+                for i in inversions:
+                    for k in VARIABLES[:3]:
+                        daily[k][i] = None
+                data[ANOMALIES_CACHE] = [dates[i] for i in inversions]
+                # Seulement des champs techniques connus, jamais URL, clé,
+                # réponse brute ou texte arbitraire envoyé par le service.
+                modele = params.get('models')
+                LOG.warning('Open-Meteo: %d jour(s) avec t_min > t_max neutralisés; '
+                            'modèle=%s période=%s/%s premier_jour=%s',
+                            len(inversions), modele if modele in MODELES_CONTRAT else 'inconnu',
+                            debut.isoformat(), fin.isoformat(), dates[inversions[0]])
+
+        # Refuse toujours une variable indispensable entièrement absente,
+        # y compris lorsqu'elle est devenue vide après neutralisation.
+        if any(all(v is None for v in daily[k]) for k in VARIABLES if k != 'temperature_2m_mean'):
+            raise ValueError
+        return _compter_manquants(data)
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
         raise ErreurClimat('partielle') from None
 
@@ -189,8 +234,12 @@ def _lire_cache(path, params):
         if len(raw) > MAX_RESPONSE:
             raise ValueError
         data = json.loads(raw)
-        if _valider(data, params):
+        manquants = _valider(data, params, depuis_cache=True)
+        if not _cache_autorise(data, manquants):
             raise ValueError
+        if manquants and time.time() - path.stat().st_mtime > CACHE_TTL_PARTIEL:
+            path.unlink(missing_ok=True)
+            return None
         return data
     except FileNotFoundError:
         return None
@@ -222,9 +271,13 @@ def _migrer_ancien_cache(path, params):
             raw = f.read(MAX_RESPONSE + 1)
         if len(raw) > MAX_RESPONSE: raise ValueError
         data = json.loads(raw)
-        if _valider(data, params): raise ValueError
+        manquants = _valider(data, params)
+        if not _cache_autorise(data, manquants): raise ValueError
         # Garde l'âge initial et ne détruit l'ancien fichier qu'après écriture.
         age = ancien.stat().st_mtime
+        if manquants and time.time() - age > CACHE_TTL_PARTIEL:
+            ancien.unlink(missing_ok=True)
+            return None
         _ecrire_cache(path, data)
         os.utime(path, (age, age))
         ancien.unlink(missing_ok=True)
@@ -311,7 +364,7 @@ def _telecharger(params, deadline, mesures, session):
                 manque = _valider(data, params)
                 mesures.valeurs_manquantes += manque
                 # Ne stocke que les champs utilisés par le contrat ; ignore les métadonnées étrangères.
-                data = {k: data[k] for k in ('daily','daily_units','elevation') if k in data}
+                data = {k: data[k] for k in ('daily','daily_units','elevation', ANOMALIES_CACHE) if k in data}
                 data['daily'] = {k: data['daily'][k] for k in ('time', *VARIABLES)}
                 if 'daily_units' in data:
                     data['daily_units'] = {k: data['daily_units'][k] for k in VARIABLES}
@@ -364,6 +417,7 @@ def _appeler_openmeteo(latitude, longitude, start_date, end_date, id_modele, *, 
             data = _migrer_ancien_cache(path, params)
         if data is not None:
             mesures.cache_hits += 1
+            mesures.valeurs_manquantes += _compter_manquants(data)
             return data
         mesures.cache_misses += 1
         cooldown = path.parent / '.quota-until'
@@ -380,7 +434,7 @@ def _appeler_openmeteo(latitude, longitude, start_date, end_date, id_modele, *, 
                 try: cooldown.write_text(str(time.time() + exc.retry_after))
                 except OSError: mesures.cache_errors += 1
             raise
-        if not manque:
+        if _cache_autorise(data, manque):
             try: _ecrire_cache(path, data)
             except (OSError, ValueError):
                 mesures.cache_errors += 1

@@ -49,9 +49,9 @@ def proteger_manquants(lignes, manquants, culture):
                   'bilan_hydrique': ('t_min','t_max','precip'), 'gdd': ('t_min','t_max')}[nom]
         for jour in manquants[fait['id_modele']]:
             mois = date.fromisoformat(jour['date']).month
-            if indicateurs.dans_fenetre(mois, debut, fin) and (
-                    any(not jour[c] for c in champs) or
-                    (not jour['t_min'] and not jour['t_max'])):
+            # Une pluie valide reste utilisable même si les températures
+            # du jour ont été écartées (#134). Chaque fait a ses propres champs.
+            if indicateurs.dans_fenetre(mois, debut, fin) and any(not jour[c] for c in champs):
                 fait['valeur'] = fait['nb_annees'] = None
                 break
 
