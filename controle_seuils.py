@@ -1,13 +1,20 @@
-"""Controle de coherence des seuils des cultures du MVP.
+"""Controle de coherence des seuils des cultures.
 
 SAE 3.01 Climat & Cultures, equipe 9, pole DATA.
 
-Compare, pour les quatre cultures du MVP, les valeurs trouvees dans :
+Compare, pour les huit colonnes de seuils des dix cultures du referentiel
+(t_base, t_plafond, gdd_maturite, gel, besoin_eau, t_opt_min, t_opt_max,
+stress), les valeurs trouvees dans :
   1. data/referentiel-cultures-v2.csv
   2. sql/02-insertion-dimensions.sql (INSERT INTO Dim_Culture)
-  3. indicateurs.py (dictionnaire CULTURES)
 
-Avec l'option --base, il ajoute une quatrieme source :
+Pour les quatre cultures du MVP, une troisieme source s'ajoute, sur les cinq
+colonnes que le module porte (t_base, t_plafond, gdd_maturite, gel, stress) :
+  3. indicateurs.py (dictionnaire CULTURES)
+Les six autres cultures n'y figurent pas : elles sont comparees a deux sources.
+Une culture presente dans une source et absente d'une autre est un ecart.
+
+Avec l'option --base, il ajoute une source pour les dix cultures :
   4. la table Dim_Culture de la base MySQL (parametres dans .env)
 
 Il compare aussi le sens de la comparaison (operateur_gel, operateur_stress du
@@ -18,7 +25,7 @@ Lecture seule : ce script ne modifie aucun fichier ni aucune table.
 
 Lancement, depuis la racine du projet :
 
-    python controle_seuils.py           compare les trois fichiers, sans base
+    python controle_seuils.py           compare les fichiers, sans base
     python controle_seuils.py --base    compare aussi la table Dim_Culture
 
 Code de sortie : 0 si les sources concordent, 1 sinon, 2 si la base est
@@ -38,14 +45,21 @@ import indicateurs as ind  # noqa: E402
 CHEMIN_CSV = os.path.join(RACINE, "data", "referentiel-cultures-v2.csv")
 CHEMIN_SQL = os.path.join(RACINE, "sql", "02-insertion-dimensions.sql")
 
-# nom du champ commun -> colonne du CSV
+# nom du champ commun -> colonne du CSV (et de Dim_Culture, qui porte les memes noms)
 COLONNES_CSV = {
     "t_base": "t_base_c",
     "t_plafond": "t_plafond_gdd_c",
     "gdd_maturite": "gdd_maturite_cj",
     "gel": "seuil_gel_c",
+    "besoin_eau": "besoin_eau_mm",
+    "t_opt_min": "t_opt_min_c",
+    "t_opt_max": "t_opt_max_c",
     "stress": "seuil_stress_thermique_c",
 }
+
+# Les champs que le dictionnaire CULTURES de indicateurs.py porte aussi. Le
+# calcul n'utilise ni le besoin en eau ni les temperatures optimales.
+CHAMPS_MODULE = ("t_base", "t_plafond", "gdd_maturite", "gel", "stress")
 
 # nom du champ du module -> colonne du CSV, pour les operateurs de comparaison.
 OPERATEURS_CSV = {
@@ -108,13 +122,16 @@ def lire_sql():
         texte = f.read()
     resultat = {}
     for m in MOTIF_LIGNE_SQL.finditer(texte):
-        (id_culture, t_base, t_plafond, gdd, gel, _eau,
-         _opt_min, _opt_max, stress) = m.groups()
+        (id_culture, t_base, t_plafond, gdd, gel, eau,
+         opt_min, opt_max, stress) = m.groups()
         resultat[id_culture] = {
             "t_base": en_nombre(t_base),
             "t_plafond": en_nombre(t_plafond),
             "gdd_maturite": en_nombre(gdd),
             "gel": en_nombre(gel),
+            "besoin_eau": en_nombre(eau),
+            "t_opt_min": en_nombre(opt_min),
+            "t_opt_max": en_nombre(opt_max),
             "stress": en_nombre(stress),
         }
     return resultat
@@ -156,7 +173,7 @@ def lire_base():
 def lire_module():
     """Renvoie {id_culture: {champ: valeur}} depuis le dictionnaire CULTURES."""
     return {
-        id_culture: {champ: en_nombre(valeurs[champ]) for champ in COLONNES_CSV}
+        id_culture: {champ: en_nombre(valeurs[champ]) for champ in CHAMPS_MODULE}
         for id_culture, valeurs in ind.CULTURES.items()
     }
 
@@ -184,6 +201,50 @@ def montrer(valeur):
     return "vide" if valeur is None else f"{valeur:g}"
 
 
+def comparer(sources):
+    """Compare les sources, culture par culture et champ par champ.
+
+    sources : {nom_de_source: {id_culture: {champ: valeur}}}. La source
+    « module » ne porte que CHAMPS_MODULE et que les cultures du MVP : pour
+    les autres, elle est simplement ignoree. Toute autre source doit porter
+    toutes les cultures et tous les champs : une culture absente d'une source
+    s'y lit « absent » et compte comme un ecart.
+
+    Renvoie (blocs, nb_ecarts, nb_valeurs). blocs est une liste de
+    (id_culture, perimetre, [(etat, champ, detail), ...]) dans l'ordre du
+    CSV, puis les cultures qui n'y sont pas. nb_valeurs compte les couples
+    (culture, champ) compares.
+    """
+    ordre = list(sources["csv"])
+    for donnees in sources.values():
+        ordre += [c for c in donnees if c not in ordre]
+
+    blocs, nb_ecarts, nb_valeurs = [], 0, 0
+    for id_culture in ordre:
+        en_module = id_culture in sources.get("module", {})
+        lignes = []
+        for champ in COLONNES_CSV:
+            valeurs = {}
+            for nom, donnees in sources.items():
+                if nom == "module" and (not en_module or champ not in CHAMPS_MODULE):
+                    continue
+                valeurs[nom] = (donnees[id_culture][champ]
+                                if id_culture in donnees else "absent")
+            nb_valeurs += 1
+            if len({str(v) for v in valeurs.values()}) == 1:
+                etat = "OK     "
+            else:
+                etat = "ECART  "
+                nb_ecarts += 1
+            detail = "  ".join(
+                f"{nom}={v if isinstance(v, str) else montrer(v)}"
+                for nom, v in valeurs.items()
+            )
+            lignes.append((etat, champ, detail))
+        blocs.append((id_culture, "MVP" if en_module else "hors MVP", lignes))
+    return blocs, nb_ecarts, nb_valeurs
+
+
 def main():
     sources = {"csv": lire_csv(), "sql": lire_sql(), "module": lire_module()}
 
@@ -200,37 +261,24 @@ def main():
             print("Verifier .env (DB_HOST, DB_USER, DB_PASSWORD, DB_NAME) "
                   "et que mysql-connector-python est installe.")
             return 2
-    nb_ecarts = 0
 
-    for id_culture in ind.CULTURES:
-        print(f"=== {id_culture} " + "=" * (40 - len(id_culture)))
-        for champ in COLONNES_CSV:
-            valeurs = {}
-            for nom, donnees in sources.items():
-                if id_culture not in donnees:
-                    valeurs[nom] = "absent"
-                else:
-                    valeurs[nom] = donnees[id_culture][champ]
-            if len({str(v) for v in valeurs.values()}) == 1:
-                etat = "OK     "
-            else:
-                etat = "ECART  "
-                nb_ecarts += 1
-            detail = "  ".join(
-                f"{nom}={v if isinstance(v, str) else montrer(v)}"
-                for nom, v in valeurs.items()
-            )
+    blocs, nb_ecarts, nb_valeurs = comparer(sources)
+    for id_culture, perimetre, lignes in blocs:
+        titre = f"{id_culture} ({perimetre})"
+        print(f"=== {titre} " + "=" * max(3, 44 - len(titre)))
+        for etat, champ, detail in lignes:
             print(f"{etat}{champ:<13} {detail}")
         print()
 
     nb_ecarts += controler_operateurs()
 
-    # "trois" sans --base, "quatre" avec.
-    nombre = {3: "trois", 4: "quatre"}[len(sources)]
+    fichiers = "CSV et SQL" + (" et table Dim_Culture" if "base" in sources else "")
     if nb_ecarts == 0:
-        print(f"Les {nombre} sources concordent.")
+        print(f"Les sources concordent : {len(blocs)} cultures, {nb_valeurs} valeurs "
+              f"comparees entre {fichiers}, plus le module pour les "
+              f"{len(sources['module'])} cultures du MVP.")
         return 0
-    print(f"{nb_ecarts} ecart(s) a reporter dans les {nombre} endroits.")
+    print(f"{nb_ecarts} ecart(s) a reporter dans tous les endroits qui portent les seuils.")
     return 1
 
 
