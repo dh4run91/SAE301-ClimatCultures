@@ -21,7 +21,7 @@ française à l'horizon 2050.
 | `dev/` | travail du pôle DEV : client API, plan de tests, jeu de test du client |
 | `livrables/` | archives des jalons rendus et captures de preuve |
 | `indicateurs.py` | module de calcul des indicateurs, à la racine |
-| `controle_seuils.py` | contrôle de cohérence des seuils (CSV, SQL, module), à la racine |
+| `controle_seuils.py` | contrôle de cohérence des seuils (CSV et SQL sur dix cultures, module pour le MVP), à la racine |
 
 Règle de nommage pour les documents et les données : pas d'espace, pas
 d'accent, pas de trait de soulignement. Des traits d'union, et la casse déjà
@@ -90,6 +90,8 @@ les trois, dans cet ordre :
 2. `sql/02-insertion-dimensions.sql`, qui remplit `Dim_Culture`, lue par
    l'application ;
 3. le dictionnaire `CULTURES` de `indicateurs.py`, lu par le calcul des faits.
+   Il ne porte que les quatre cultures du MVP : pour les six autres, seuls le
+   CSV et le SQL sont à modifier.
 
 Avant de committer :
 
@@ -103,9 +105,11 @@ Après avoir rechargé la base :
 python controle_seuils.py --base
 ```
 
-La première commande compare les trois fichiers, sans base de données. La
-seconde ajoute la table `Dim_Culture` et détecte une modification faite à la
-main dans phpMyAdmin.
+La première commande compare, sans base de données, les huit colonnes de
+seuils des dix cultures entre le CSV et le SQL, et ajoute le module pour les
+quatre cultures du MVP. Une culture présente dans une source et absente d'une
+autre est un écart. La seconde ajoute la table `Dim_Culture` pour les dix
+cultures et détecte une modification faite à la main dans phpMyAdmin.
 
 `--base` contrôle la base que désigne `.env`, donc la base locale depuis un
 poste. Pour contrôler la base déployée, il faut lancer la commande sur

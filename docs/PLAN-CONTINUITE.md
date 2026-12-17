@@ -65,7 +65,7 @@ connaissance ne vit uniquement dans la tête d'une personne.
 | Pour reprendre | Lire | Vérifier que ça tourne |
 |---|---|---|
 | Le module de calcul | `README.md`, commentaires de `indicateurs.py` | `python test/test_indicateurs.py` doit donner un bilan `N / N` |
-| La concordance des seuils | `data/sources-seuils.csv`, `data/referentiel-cultures-v2.csv` | `python controle_seuils.py` doit annoncer que les trois sources concordent |
+| La concordance des seuils | `data/sources-seuils.csv`, `data/referentiel-cultures-v2.csv` | `python controle_seuils.py` doit annoncer que les sources concordent (10 cultures, 80 valeurs) |
 | La table de faits | `faits.py`, `sql/01` à `sql/05` | `python faits.py` doit afficher 26 lignes |
 | Le chargement de la base | `docs/deploiement-alwaysdata.md` | les sept comptages de la section 4 |
 | L'échange entre les deux pôles | `docs/CONTRAT-INTERFACE.md` | la section 5 donne les signatures réelles des fonctions |
@@ -91,7 +91,7 @@ connaissance ne vit uniquement dans la tête d'une personne.
 | Perte d'un accès unique | élevée | Doubler les détenteurs avant le jalon 4, section 3 |
 | Un secret part dans le dépôt ou dans l'archive | moyenne | `.gitignore` couvre `.env`, l'archive est faite depuis un clone neuf et non depuis un dossier de travail |
 | Le déploiement casse avant un rendu | moyenne | Procédure reproductible dans `docs/deploiement-alwaysdata.md`, la base se recharge en cinq imports |
-| Divergence entre le code et la base | moyenne | `controle_seuils.py` compare le CSV, le SQL et le module à chaque exécution |
+| Divergence entre le code et la base | moyenne | `controle_seuils.py` compare le CSV et le SQL sur les dix cultures, et le module sur les quatre du MVP, à chaque exécution |
 
 ## 7. Révision
 

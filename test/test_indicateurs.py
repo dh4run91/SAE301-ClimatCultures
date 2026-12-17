@@ -21,6 +21,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import copy
+import csv
 from contextlib import redirect_stderr
 from datetime import date, timedelta
 
@@ -32,6 +34,7 @@ import faits  # noqa: E402
 import decalage as dec  # noqa: E402
 import restitution  # noqa: E402
 import qualite  # noqa: E402
+import controle_seuils as cs  # noqa: E402
 
 MARS = os.path.join(RACINE, "data", "test", "series-reims-mars-2049.csv")
 ANNEE = os.path.join(RACINE, "data", "test", "series-reims-2049-complete.csv")
@@ -1117,6 +1120,182 @@ def test_decalage_et_faits_donnent_le_meme_gdd():
     assert len(faux) == 1 and faux[0]["t_min"] is None and faux[0]["t_max"] is None
     gdd_brut, _ = ind.verdict(brutes[MRI], "MAIS_GRAIN", LATITUDE_REIMS)
     assert gdd_brut != gdd_tableau, "la serie brute donne le meme GDD : le jour faux ne compte pas"
+
+
+# ---------------------------------------------------------------------------
+# controle_seuils.py : le CSV et le SQL se comparent sur les dix cultures,
+# huit colonnes de seuils chacune ; le module s'y ajoute pour les quatre du MVP.
+# ---------------------------------------------------------------------------
+
+def _etat(blocs, id_culture, champ):
+    for ident, _, lignes in blocs:
+        if ident == id_culture:
+            return next(e.strip() for e, ch, _ in lignes if ch == champ)
+    raise AssertionError(f"{id_culture} absente des resultats")
+
+
+def _sources_reelles():
+    return {"csv": cs.lire_csv(), "sql": cs.lire_sql(), "module": cs.lire_module()}
+
+
+class _FichiersTemporaires:
+    """Remplace CHEMIN_SQL et CHEMIN_CSV le temps d'un test, puis les remet."""
+
+    def __init__(self, sql=None, ligne_csv=None):
+        self.sql, self.ligne_csv = sql, ligne_csv
+
+    def __enter__(self):
+        self.ancien = (cs.CHEMIN_SQL, cs.CHEMIN_CSV)
+        self.dossier = tempfile.TemporaryDirectory()
+        if self.sql:
+            avec = os.path.join(self.dossier.name, "dimensions.sql")
+            with open(cs.CHEMIN_SQL, encoding="utf-8") as f:
+                texte = f.read()
+            ancien, nouveau = self.sql
+            assert texte.count(ancien) == 1, ancien
+            with open(avec, "w", encoding="utf-8") as f:
+                f.write(texte.replace(ancien, nouveau))
+            cs.CHEMIN_SQL = avec
+        if self.ligne_csv:
+            avec = os.path.join(self.dossier.name, "referentiel.csv")
+            id_culture, colonne, valeur = self.ligne_csv
+            with open(cs.CHEMIN_CSV, encoding="utf-8-sig", newline="") as f:
+                lecteur = csv.DictReader(f, delimiter=";")
+                champs, lignes = lecteur.fieldnames, list(lecteur)
+            for ligne in lignes:
+                if ligne["id_culture"] == id_culture:
+                    ligne[colonne] = valeur
+            with open(avec, "w", encoding="utf-8-sig", newline="") as f:
+                ecrivain = csv.DictWriter(f, fieldnames=champs, delimiter=";")
+                ecrivain.writeheader()
+                ecrivain.writerows(lignes)
+            cs.CHEMIN_CSV = avec
+        return self
+
+    def __exit__(self, *_):
+        cs.CHEMIN_SQL, cs.CHEMIN_CSV = self.ancien
+        self.dossier.cleanup()
+
+
+def test_controle_seuils_dix_cultures_huit_colonnes_concordent():
+    """80 valeurs (10 cultures x 8 colonnes) : CSV et SQL concordent aujourd'hui."""
+    blocs, nb_ecarts, nb_valeurs = cs.comparer(_sources_reelles())
+    assert nb_ecarts == 0, [(i, ch) for i, _, ls in blocs for e, ch, _ in ls if e.strip() == "ECART"]
+    assert len(blocs) == 10 and nb_valeurs == 80, (len(blocs), nb_valeurs)
+    perimetres = {i: p for i, p, _ in blocs}
+    assert sorted(i for i, p in perimetres.items() if p == "MVP") == sorted(ind.CULTURES)
+    assert sum(p == "hors MVP" for p in perimetres.values()) == 6
+
+
+def test_controle_seuils_ecart_sql_sur_une_culture_hors_mvp():
+    """Le seuil de gel de l'orge est change dans le SQL seulement : detecte."""
+    with _FichiersTemporaires(sql=("   1900, -4, 450, 15, 20,", "   1900, -5, 450, 15, 20,")):
+        blocs, nb_ecarts, _ = cs.comparer({"csv": cs.lire_csv(), "sql": cs.lire_sql()})
+    assert nb_ecarts == 1, nb_ecarts
+    assert _etat(blocs, "ORGE_H", "gel") == "ECART"
+    assert _etat(blocs, "ORGE_H", "stress") == "OK"
+
+
+def test_controle_seuils_ecart_csv_sur_une_culture_hors_mvp():
+    """Le besoin en eau de l'olivier est change dans le CSV seulement : detecte."""
+    with _FichiersTemporaires(ligne_csv=("OLIVIER", "besoin_eau_mm", "999")):
+        blocs, nb_ecarts, _ = cs.comparer({"csv": cs.lire_csv(), "sql": cs.lire_sql()})
+    assert nb_ecarts == 1, nb_ecarts
+    assert _etat(blocs, "OLIVIER", "besoin_eau") == "ECART"
+
+
+def test_controle_seuils_ecart_sur_une_colonne_que_le_module_ne_porte_pas():
+    """Le besoin en eau du mais n'est pas dans CULTURES : CSV et SQL le gardent."""
+    with _FichiersTemporaires(ligne_csv=("MAIS_GRAIN", "t_opt_max_c", "99")):
+        blocs, nb_ecarts, _ = cs.comparer(_sources_reelles())
+    assert nb_ecarts == 1, nb_ecarts
+    assert _etat(blocs, "MAIS_GRAIN", "t_opt_max") == "ECART"
+    ligne = next(d for i, _, ls in blocs if i == "MAIS_GRAIN" for e, ch, d in ls if ch == "t_opt_max")
+    assert "module" not in ligne, ligne
+
+
+def test_controle_seuils_garde_les_trois_sources_pour_le_mvp():
+    """Une valeur du module qui s'ecarte du CSV et du SQL est toujours detectee."""
+    ancien = copy.deepcopy(ind.CULTURES)
+    try:
+        ind.CULTURES["VIGNE"]["gel"] = -3.0
+        blocs, nb_ecarts, _ = cs.comparer(_sources_reelles())
+    finally:
+        ind.CULTURES.clear()
+        ind.CULTURES.update(ancien)
+    assert nb_ecarts == 1, nb_ecarts
+    assert _etat(blocs, "VIGNE", "gel") == "ECART"
+
+
+def test_controle_seuils_culture_absente_ou_en_trop():
+    """Une culture qui manque dans une source, ou qui n'existe que dans une, est un ecart."""
+    sources = _sources_reelles()
+    del sources["sql"]["OLIVIER"]
+    _, nb_ecarts, _ = cs.comparer(sources)
+    assert nb_ecarts == len(cs.COLONNES_CSV), nb_ecarts      # 8 colonnes, toutes en ecart
+    sources = _sources_reelles()
+    sources["sql"]["CULTURE_FANTOME"] = dict.fromkeys(cs.COLONNES_CSV, 1.0)
+    blocs, nb_ecarts, _ = cs.comparer(sources)
+    assert nb_ecarts == len(cs.COLONNES_CSV) and len(blocs) == 11, (nb_ecarts, len(blocs))
+    # une culture du module qui n'est pas dans le CSV est aussi un ecart
+    sources = _sources_reelles()
+    sources["module"]["CULTURE_FANTOME"] = dict.fromkeys(cs.CHAMPS_MODULE, 1.0)
+    _, nb_ecarts, _ = cs.comparer(sources)
+    assert nb_ecarts == len(cs.CHAMPS_MODULE), nb_ecarts
+
+
+class _FausseBase:
+    """Remplace faits.connecter() : Dim_Culture rejouee depuis le CSV."""
+
+    def __init__(self, modifie=None):
+        self.requetes = []
+        self.modifie = modifie or {}
+
+    def cursor(self):
+        return self
+
+    def execute(self, requete):
+        self.requetes.append(requete)
+
+    def fetchall(self):
+        lignes = []
+        for id_culture, valeurs in cs.lire_csv().items():
+            valeurs = {**valeurs, **self.modifie.get(id_culture, {})}
+            lignes.append((id_culture, *[valeurs[champ] for champ in cs.COLONNES_CSV]))
+        return lignes
+
+    def close(self):
+        pass
+
+
+def test_controle_seuils_base_compare_les_dix_cultures():
+    """Avec --base, la table Dim_Culture est lue sur les dix cultures et les huit colonnes."""
+    ancien = faits.connecter
+    try:
+        fausse = _FausseBase()
+        faits.connecter = lambda: fausse
+        base = cs.lire_base()
+        assert len(base) == 10
+        for colonne in cs.COLONNES_CSV.values():
+            assert colonne in fausse.requetes[0], colonne
+        sources = {**_sources_reelles(), "base": base}
+        blocs, nb_ecarts, nb_valeurs = cs.comparer(sources)
+        assert nb_ecarts == 0 and nb_valeurs == 80, (nb_ecarts, nb_valeurs)
+        # une modification a la main dans phpMyAdmin, sur une culture hors MVP
+        faits.connecter = lambda: _FausseBase({"SOJA": {"t_base": 7.0}})
+        blocs, nb_ecarts, _ = cs.comparer({**_sources_reelles(), "base": cs.lire_base()})
+        assert nb_ecarts == 1 and _etat(blocs, "SOJA", "t_base") == "ECART", nb_ecarts
+    finally:
+        faits.connecter = ancien
+
+
+def test_controle_seuils_en_ligne_de_commande():
+    """Le script lance comme sur le poste de l'equipe : code 0, dix cultures."""
+    r = subprocess.run([sys.executable, os.path.join(RACINE, "controle_seuils.py")],
+                       capture_output=True, text=True, cwd=RACINE)
+    assert r.returncode == 0, r.stdout[-300:] + r.stderr[-300:]
+    assert "Les sources concordent : 10 cultures, 80 valeurs" in r.stdout, r.stdout[-200:]
+    assert r.stdout.count("(hors MVP)") == 6 and r.stdout.count("(MVP)") == 4
 
 
 if __name__ == "__main__":
