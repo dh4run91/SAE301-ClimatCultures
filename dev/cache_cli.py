@@ -27,8 +27,8 @@ def prechauffer(ville):
                     f"{h['annee_debut']}-01-01", f"{h['annee_fin']}-12-31", m,
                     deadline=deadline, mesures=mesures, session=session)
     afficher(ville['id_commune'], 'préchauffage', debut, mesures)
-    if mesures.cache_errors or mesures.valeurs_manquantes:
-        raise RuntimeError('Cache incomplet : vérifier les logs et la couverture')
+    if mesures.cache_errors:
+        raise RuntimeError('Cache incomplet : vérifier les logs et les permissions')
     # Deuxième passage : vérifie que les quatre entrées sont réellement relues.
     verification = client.Mesures()
     horizons = database.horizons()
@@ -41,6 +41,8 @@ def prechauffer(ville):
     if verification.cache_hits != 4:
         raise RuntimeError('Les quatre séries ne sont pas présentes dans le cache')
     print('Cache vérifié : 4/4 séries')
+    if mesures.valeurs_manquantes:
+        print('Attention : séries partiellement renseignées ; certains indicateurs peuvent être non calculables.')
 
 
 def afficher(code, mode, debut, mesures):
