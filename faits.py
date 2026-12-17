@@ -12,8 +12,11 @@ Le calcul et l'ecriture sont separes :
 Lancement, depuis la racine du projet :
 
     python faits.py            calcule et affiche les lignes du jeu de test
-    python faits.py --ecrire   les ecrit aussi en base (parametres dans .env)
-    python faits.py --sql      les ecrit dans sql/05-insertion-faits.sql
+
+Les options --ecrire et --sql refusent. Le jeu de test ne couvre que l'annee
+2049 mais porte l'horizon de dix ans PROJ_2041_2050 : l'ecrire remplacerait
+les faits de Reims calcules sur dix ans. La base se charge en jouant sql/01 a
+sql/05 dans l'ordre, et sql/05 se regenere par python decalage.py --sql.
 """
 
 import os
@@ -154,7 +157,7 @@ def litteral_sql(v):
 
     None devient NULL, jamais 'None' ni 0. Les nombres sont ecrits tels que
     le connecteur les enverrait (repr), MySQL arrondit ensuite a DECIMAL(10,2)
-    comme pour --ecrire.
+    comme pour ecrire_faits.
     """
     if v is None:
         return "NULL"
@@ -166,17 +169,17 @@ def litteral_sql(v):
     return f"'{texte}'"
 
 
-def exporter_sql(lignes, chemin, commande="python faits.py --sql"):
+def exporter_sql(lignes, chemin, commande):
     """Ecrit dans un fichier les DELETE puis un INSERT par ligne de faits.
 
     Sert au deploiement sur AlwaysData, qui refuse les connexions MySQL
     distantes : le fichier se charge dans phpMyAdmin. Les lignes sont celles
-    de calculer_faits, comme pour --ecrire : aucun calcul n'est refait ici.
+    de calculer_faits, comme pour ecrire_faits : aucun calcul n'est refait ici.
     Le DELETE en tete rend le fichier rejouable, comme dans ecrire_faits.
     Renvoie le nombre d'INSERT ecrits.
 
-    commande est inscrite dans l'en-tete : le fichier doit dire quelle
-    commande le reproduit, et toutes ne passent pas par faits.py.
+    commande est obligatoire et inscrite dans l'en-tete : le fichier doit
+    toujours dire quelle commande le reproduit (python decalage.py --sql).
     """
     colonnes = ("id_commune", "id_culture", "id_horizon", "id_modele", "indicateur",
                 "valeur", "unite", "nb_annees", "date_calcul")
@@ -211,7 +214,25 @@ def exporter_sql(lignes, chemin, commande="python faits.py --sql"):
 
 
 def main():
-    """Calcule et affiche les faits du jeu de test ; les ecrit avec --ecrire."""
+    """Calcule et affiche les faits du jeu de test, sans rien ecrire.
+
+    --ecrire et --sql refusent avec un code de sortie non nul (voir le
+    docstring du module).
+    """
+    options = sys.argv[1:]
+    if "--ecrire" in options:
+        print(f"--ecrire refuse : la serie par defaut ({os.path.basename(ind.DEFAUT)}) "
+              f"ne couvre que l'annee 2049, alors que {HORIZON_DEFAUT} couvre dix "
+              f"ans. L'ecrire remplacerait les faits de Reims calcules sur dix ans. "
+              f"Pour charger la base : jouer sql/01 a sql/05, dans l'ordre.",
+              file=sys.stderr)
+        return 1
+    if "--sql" in options:
+        print("--sql refuse : sql/05-insertion-faits.sql couvre les 16 communes et "
+              "se regenere par python decalage.py --sql. faits.py le reduirait aux "
+              "faits de Reims sur la seule annee 2049.", file=sys.stderr)
+        return 1
+
     series = ind.lire_csv_contrat(ind.DEFAUT)
 
     lignes = []
@@ -231,16 +252,8 @@ def main():
     print()
     print(f"{len(lignes)} lignes calculees, date_calcul {date.today()}.")
 
-    options = sys.argv[1:]
-    if "--sql" in options:
-        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                              "sql", "05-insertion-faits.sql")
-        print(f"{exporter_sql(lignes, chemin)} INSERT ecrits dans {chemin}.")
-    if "--ecrire" in options:
-        print(f"{ecrire_faits(lignes)} lignes ecrites dans Fact_Indicateur.")
-    if not options:
-        print("Rien n est ecrit en base. Pour ecrire : python faits.py --ecrire")
-        print("Pour produire le fichier SQL : python faits.py --sql")
+    print("Rien n est ecrit en base. La base se charge par sql/01 a sql/05, dans l'ordre.")
+    print("sql/05-insertion-faits.sql se regenere par python decalage.py --sql.")
     return 0
 
 
