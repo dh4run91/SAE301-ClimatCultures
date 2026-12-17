@@ -32,7 +32,7 @@ Sources de cette fiche : l'historique du dépôt (`git log --since=2026-11-13`, 
 **Pôle DATA**
 - Fait :
   - Faits calculés et testés : 26 lignes de `Fact_Indicateur` pour Reims, 2041-2050, maïs grain et vigne ; suite de tests à 38 / 38 sur `main` (25/11 et 30/11).
-  - Écriture en base (`python faits.py --ecrire`, DELETE puis INSERT, rejouable) et export `sql/05-insertion-faits.sql` pour phpMyAdmin, AlwaysData refusant les connexions MySQL distantes (30/11).
+  - Écriture en base (`faits.ecrire_faits`, DELETE puis INSERT, rejouable) et export `sql/05-insertion-faits.sql` pour phpMyAdmin, AlwaysData refusant les connexions MySQL distantes (30/11). Depuis, la base se charge en jouant `sql/01` à `sql/05` dans l'ordre et `sql/05` est produit par `python decalage.py --sql` : `python faits.py --ecrire` et `--sql` refusent, car leur jeu de test ne couvre que 2049.
   - Opérateurs de comparaison sourcés par culture : maïs gel `<`, vigne stress `>=` (#75, 17/11 et 25/11).
   - Moyenne pluriannuelle des indicateurs, `nb_annees` renvoyé (#77, 25/11).
   - Seuils J2 tranchés et sourcés pour la vigne, le blé, le maïs et le tournesol, seuils restants signalés (18/11).
