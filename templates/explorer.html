@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+{% block title %}Explorer la carte · ClimAgricole{% endblock %}
+{% block head %}
+{% if maplibre_disponible %}<link rel="stylesheet" href="{{ url_for('static', filename='vendor/maplibre/maplibre-gl.css') }}">{% endif %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/explorer.css') }}">
+{% endblock %}
+{% block main_class %}explorer-shell{% endblock %}
+{% block content %}
+<div id="explorer" class="atlas" data-api="{{ url_for('explorer.donnees') }}" data-analysis="{{ url_for('selection') }}" data-couches='{{ couches | tojson }}' data-maplibre="{{ '1' if maplibre_disponible else '0' }}">
+  <div class="atlas-intro">
+    <div><p class="eyebrow">EXPLORER · ATLAS AGROCLIMATIQUE</p><h1>Explorer <span>la carte.</span></h1><p class="atlas-subtitle">Comparez les territoires et les conditions de culture face au climat de demain.</p></div>
+    <div class="atlas-intro-tags"><span class="atlas-chip"><span class="atlas-dot"></span> Faits climatiques calculés</span><span class="atlas-chip atlas-chip-neutral">France métropolitaine · points de référence</span></div>
+  </div>
+  <noscript><div class="atlas-alert">JavaScript est nécessaire pour explorer la carte. <a href="{{ url_for('selection') }}">Analyser une commune</a>.</div></noscript>
+  <div class="atlas-alert" id="atlas-error" role="alert" hidden><span id="atlas-error-text"></span><button id="atlas-retry" type="button">Réessayer</button></div>
+  <div class="atlas-kpis" aria-label="Couverture des données">
+    <div><span class="atlas-kpi-label">Communes de référence</span><strong id="atlas-kpi-total">—</strong><small>périmètre en base</small></div>
+    <div><span class="atlas-kpi-label">Résultats complets</span><strong id="atlas-kpi-complete">—</strong><small id="atlas-kpi-coverage">dans la sélection</small></div>
+    <div><span class="atlas-kpi-label">Modèles climatiques</span><strong id="atlas-kpi-models">—</strong><small>incertitude conservée</small></div>
+    <div><span class="atlas-kpi-label">Horizon de projection</span><strong id="atlas-kpi-year">—</strong><small id="atlas-kpi-period">périodes simulées</small></div>
+  </div>
+  <div class="atlas-workspace">
+    <aside class="atlas-panel atlas-filters" aria-labelledby="atlas-filter-title">
+      <div class="atlas-panel-heading"><span class="atlas-heading-icon" aria-hidden="true">☷</span><div><h2 id="atlas-filter-title">Filtres</h2><p>Composer votre carte</p></div></div>
+      <fieldset id="atlas-filters" disabled>
+        <legend class="atlas-sr-only">Filtres de données</legend>
+        <label for="atlas-search">Rechercher un territoire</label>
+        <div class="atlas-search"><span aria-hidden="true">⌕</span><input id="atlas-search" type="search" placeholder="Commune, code INSEE…" autocomplete="off" maxlength="100"></div>
+        <label for="atlas-region">Région</label><select id="atlas-region"><option value="">Toutes les régions</option></select>
+        <label for="atlas-commune">Commune</label><select id="atlas-commune"><option value="">Sélectionner un point</option></select>
+        <div class="atlas-rule"></div>
+        <label for="atlas-culture">Culture étudiée</label><select id="atlas-culture"></select>
+        <label for="atlas-indicator">Indicateur</label><select id="atlas-indicator"></select>
+        <p id="atlas-window" class="atlas-small"></p>
+        <div class="atlas-rule"></div>
+        <p class="atlas-mode-caption">Type de visualisation</p>
+        <div class="atlas-mode" id="atlas-mode" role="group" aria-label="Type de visualisation">
+          <button type="button" data-mode="value" aria-pressed="false"><span aria-hidden="true">◉</span> Valeurs par horizon</button>
+          <button type="button" data-mode="delta" aria-pressed="true"><span aria-hidden="true">↗</span> Évolution climatique</button>
+          <button type="button" data-mode="spread" aria-pressed="false"><span aria-hidden="true">↔</span> Écart entre modèles</button>
+        </div>
+        <label for="atlas-status-filter">Disponibilité des résultats</label><select id="atlas-status-filter"><option value="all">Tous les points</option><option value="complete">Deux modèles disponibles</option><option value="partial">Données partielles / absentes</option></select>
+        <button id="atlas-reset-filters" class="atlas-btn atlas-btn-muted atlas-block" type="button">Réinitialiser les filtres</button>
+      </fieldset>
+      <div class="atlas-filter-note"><span aria-hidden="true">ⓘ</span><p>Les couleurs décrivent des <strong>indicateurs</strong>, pas une note globale de faisabilité. Aucun résultat n’est extrapolé entre deux communes.</p></div>
+    </aside>
+    <section class="atlas-panel atlas-map-panel" aria-labelledby="atlas-map-title">
+      <div class="atlas-map-heading"><div class="atlas-panel-heading"><span class="atlas-heading-icon" aria-hidden="true">⌖</span><div><h2 id="atlas-map-title">Carte des communes</h2><p id="atlas-map-subtitle">Chargement des données…</p></div></div><button id="atlas-refresh" type="button" class="atlas-btn atlas-btn-icon" title="Actualiser les faits" aria-label="Actualiser les faits">↻</button></div>
+      <div class="atlas-map-frame" id="atlas-map-frame" aria-busy="true">
+        <div id="atlas-map" class="atlas-map" tabindex="0" role="region" aria-label="Carte interactive des communes. Flèches pour déplacer, plus et moins pour zoomer."></div>
+        <div id="atlas-map-compare" class="atlas-map atlas-map-compare" aria-hidden="true" hidden></div>
+        <div id="atlas-map-loading" class="atlas-map-loading"><span class="atlas-spinner"></span><span>Chargement de l’atlas…</span></div>
+        <div class="atlas-map-top"><span id="atlas-layer-label" class="atlas-map-tag">ÉVOLUTION · 2050</span><span id="atlas-engine" class="atlas-map-tag atlas-engine" role="status">Initialisation</span></div>
+        <div class="atlas-map-tools" aria-label="Commandes cartographiques">
+          <button type="button" id="atlas-zoom-in" title="Zoom avant" aria-label="Zoom avant">+</button>
+          <button type="button" id="atlas-zoom-out" title="Zoom arrière" aria-label="Zoom arrière">−</button>
+          <button type="button" id="atlas-fit" title="Vue nationale" aria-label="Recentrer la carte">⌖</button>
+          <button type="button" id="atlas-full" title="Agrandir la carte" aria-label="Agrandir la carte">⛶</button>
+        </div>
+        <div class="atlas-map-bottom"><span class="atlas-north" aria-label="Nord">↑ N</span><span class="atlas-attribution">Fond : <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a><span id="atlas-admin-credit" hidden> · <a href="https://github.com/gregoiredavid/france-geojson" target="_blank" rel="noopener noreferrer">IGN / INSEE 2018</a></span></span></div>
+        <div id="atlas-compare-labels" class="atlas-compare-labels" hidden><span id="atlas-left-label">Référence</span><span id="atlas-right-label">Projection</span></div>
+        <div id="atlas-divider" class="atlas-divider" hidden><button id="atlas-divider-handle" type="button" role="slider" aria-label="Séparation référence et projection" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">‹ ›</button></div>
+        <div id="atlas-map-empty" class="atlas-map-empty" hidden>Aucun point ne correspond aux filtres.</div>
+      </div>
+      <div class="atlas-legend" aria-label="Légende des valeurs">
+        <div><strong id="atlas-legend-title">Évolution entre horizons</strong><span id="atlas-legend-unit" class="atlas-small"></span></div>
+        <div class="atlas-legend-gradient"><div id="atlas-gradient" class="atlas-gradient"></div><div class="atlas-legend-labels"><span id="atlas-min">—</span><span id="atlas-mid">—</span><span id="atlas-max">—</span></div></div>
+        <div class="atlas-legend-status"><span><i class="atlas-point-sample partial"></i> Partiel</span><span><i class="atlas-point-sample missing"></i> Non calculable</span></div>
+      </div>
+      <div class="atlas-timeline">
+        <div class="atlas-timeline-title"><span class="atlas-kpi-label">HORIZONS CLIMATIQUES</span><div class="atlas-view-buttons"><button type="button" id="atlas-compare" class="atlas-btn" aria-pressed="false">◧ Comparer</button><button type="button" id="atlas-light" class="atlas-btn" aria-pressed="false">Mode léger</button></div></div>
+        <div class="atlas-horizon-group" id="atlas-horizons" role="group" aria-label="Horizon climatique"></div>
+        <div id="atlas-split-controls" hidden><label for="atlas-split">Séparation référence / projection</label><input id="atlas-split" type="range" min="0" max="100" value="50" step="1"></div>
+        <p id="atlas-timeline-note" class="atlas-small">Deux périodes climatiques, pas deux années prédites.</p>
+      </div>
+      <div id="atlas-layer-controls" class="atlas-layer-controls" hidden><label><input id="atlas-region-lines" type="checkbox" checked> Contours régionaux</label><label><input id="atlas-department-lines" type="checkbox" checked> Départements au zoom</label></div>
+      <p class="atlas-map-footnote">Le fond géographique est simplifié. Les points colorés représentent uniquement les communes renseignées en base.</p>
+    </section>
+    <aside class="atlas-panel atlas-focus" aria-labelledby="atlas-focus-heading">
+      <div class="atlas-panel-heading"><span class="atlas-heading-icon" aria-hidden="true">◎</span><div><h2 id="atlas-focus-heading">Focus territoire</h2><p>Une lecture à l’échelle locale</p></div></div>
+      <div id="atlas-focus-empty" class="atlas-focus-empty"><span aria-hidden="true">⌖</span><h3>Choisissez une commune</h3><p>Sur la carte, dans la recherche ou dans la liste des territoires.</p></div>
+      <div id="atlas-focus-content" hidden>
+        <div class="atlas-place"><span id="atlas-focus-code" class="atlas-place-code"></span><h3 id="atlas-focus-name"></h3><p id="atlas-focus-region"></p><div class="atlas-place-meta" id="atlas-focus-meta"></div></div>
+        <div class="atlas-focus-metric"><div class="atlas-metric-top"><span id="atlas-focus-indicator"></span><span id="atlas-focus-status" class="atlas-data-state"></span></div><div id="atlas-focus-value" class="atlas-big-value">—</div><p id="atlas-focus-value-note" class="atlas-small"></p></div>
+        <div class="atlas-detail-section"><div class="atlas-detail-heading"><h3>Les deux simulations</h3><span id="atlas-model-unit" class="atlas-small"></span></div><div id="atlas-model-values"></div></div>
+        <div class="atlas-detail-section"><div class="atlas-detail-heading"><h3>Référence / projection</h3></div><div id="atlas-range-chart"></div><p class="atlas-small">Fourchettes entre modèles, pas intervalles de confiance.</p></div>
+        <div class="atlas-detail-section"><div class="atlas-detail-heading"><h3>Comprendre l’indicateur</h3></div><p id="atlas-description" class="atlas-small"></p><p id="atlas-threshold" class="atlas-small"></p></div>
+        <a id="atlas-analysis" class="atlas-btn atlas-btn-primary atlas-block" href="{{ url_for('selection') }}">Voir l’analyse complète <span aria-hidden="true">→</span></a>
+        <p class="atlas-small">Cette action ouvre le formulaire existant, sans lancer de calcul automatiquement.</p>
+      </div>
+    </aside>
+  </div>
+  <section class="atlas-territories" aria-labelledby="atlas-territories-title">
+    <div class="atlas-territory-heading"><div><p class="eyebrow">LECTURE RAPIDE</p><h2 id="atlas-territories-title">Les territoires en un coup d’œil</h2><p id="atlas-count" class="atlas-small" role="status">Chargement des communes…</p></div><label class="atlas-sort" for="atlas-sort">Trier par <select id="atlas-sort"><option value="name">Nom</option><option value="high">Valeur décroissante</option><option value="low">Valeur croissante</option></select></label></div>
+    <div id="atlas-territory-list" class="atlas-territory-list"></div>
+  </section>
+  <div class="atlas-method"><div><strong>À propos de cette carte</strong><p>Les résultats sont lus dans <code>Fact_Indicateur</code>, selon les fenêtres et seuils du pôle DATA. Les couleurs représentent le milieu de la fourchette (ou son amplitude), jamais un verdict global. Pour l’évolution, les différences sont calculées modèle par modèle avant d’afficher leur fourchette.</p></div><div><strong>Sources &amp; limites</strong><p><a href="https://open-meteo.com/en/docs/climate-api">Open-Meteo Climate</a> · deux simulations · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Pas d’interpolation spatiale ni de prédiction annuelle. Les données manquantes ne valent jamais zéro.</p></div></div>
+  <p id="atlas-live" class="atlas-sr-only" aria-live="polite"></p>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if maplibre_disponible %}<script src="{{ url_for('static', filename='vendor/maplibre/maplibre-gl.js') }}" defer></script>{% endif %}
+<script src="{{ url_for('static', filename='js/explorer-data.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/explorer-map.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/explorer.js') }}" defer></script>
+{% endblock %}
