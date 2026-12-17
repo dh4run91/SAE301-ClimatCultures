@@ -10,7 +10,8 @@ La verification a la main relit le CSV de test directement, sans passer
 par indicateurs.py : elle ne recalcule pas la valeur avec le module teste.
 Le CSV relu est celui de l'horizon affiche (HORIZON_DEFAUT, dix ans).
 
-Lancement, depuis la racine du projet, apres python faits.py --ecrire :
+Lancement, depuis la racine du projet, apres chargement de la base par les
+fichiers sql/01 a sql/05 (sql/05 est produit par python decalage.py --sql) :
 
     python restitution.py
 """
@@ -161,6 +162,7 @@ def main():
         gdd = curseur.fetchall()
         curseur.execute(SQL_VIGNE_GEL, parametres)
         gel_base = dict(curseur.fetchall())
+        # Requete 4 : le contenu de la base, pour le paragraphe de provenance.
         curseur.execute("SELECT COUNT(*), SUM(valeur IS NULL), "
                         "COUNT(DISTINCT id_commune), COUNT(DISTINCT id_horizon), "
                         "COUNT(DISTINCT id_modele) FROM Fact_Indicateur")
@@ -169,7 +171,8 @@ def main():
         connexion.close()
 
     if not region:
-        print("V_Fourchette_Region est vide : lancer d'abord python faits.py --ecrire.")
+        print("V_Fourchette_Region est vide : charger d'abord la base avec sql/01 "
+              "a sql/05, dans l'ordre (sql/05 est produit par python decalage.py --sql).")
         return 1
 
     nb_null = int(nb_null or 0)
@@ -179,7 +182,9 @@ def main():
     md = "# Restitution du sprint 1\n\n"
     md += (f"Genere par `python restitution.py` le {date.today()}.\n\n"
            f"**Route des chiffres** : lus dans la base MySQL locale (WampServer), "
-           f"remplie par `python faits.py --ecrire`, par trois requetes SQL ecrites "
+           f"chargee par les fichiers `sql/01` a `sql/05`, dont "
+           f"`sql/05-insertion-faits.sql` produit par `python decalage.py --sql`, "
+           f"par quatre requetes SQL ecrites "
            f"dans `restitution.py`. Aucun chiffre de ce fichier n'est saisi a la main, "
            f"sauf la verification de la section 3, qui relit le CSV.\n\n"
            f"Contenu de la base : {nb_total} faits, {nb_communes} communes, "
