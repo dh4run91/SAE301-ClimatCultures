@@ -22,6 +22,11 @@ française à l'horizon 2050.
 | `livrables/` | archives des jalons rendus et captures de preuve |
 | `indicateurs.py` | module de calcul des indicateurs, à la racine |
 | `controle_seuils.py` | contrôle de cohérence des seuils (CSV et SQL sur dix cultures, module pour le MVP), à la racine |
+| `exporter_communes.py` | export des séries climatiques des 16 communes sur les 2 horizons : 32 fichiers dans `data/export/`, à la racine |
+| `qualite.py` | contrôle des valeurs présentes mais impossibles, par exemple une température minimale supérieure à la maximale, à la racine |
+| `decalage.py` | décalage des zones de culture entre 2011-2020 et 2041-2050 : produit `livrables/decalage-zones-2050.csv`, et `sql/05` avec `--sql`, à la racine |
+| `restitution.py` | restitution du sprint 1 lue en base, écrite dans `docs/restitution-sprint1.md`, à la racine |
+| `comparer_faits.py` | comparaison de `sql/05` avec sa version commitée, dates neutralisées, à la racine |
 
 Règle de nommage pour les documents et les données : pas d'espace, pas
 d'accent, pas de trait de soulignement. Des traits d'union, et la casse déjà
@@ -43,7 +48,7 @@ L'ordre n'est pas interchangeable :
 5. `sql/05-insertion-faits.sql`
 
 Comptages attendus après chargement : 16 communes réparties sur 10 régions,
-10 cultures, 2 horizons, 2 modèles, 17 fenêtres de calcul et 26 faits dans
+10 cultures, 2 horizons, 2 modèles, 17 fenêtres de calcul et 1600 faits dans
 `Fact_Indicateur`.
 
 ## Lancer les tests
@@ -80,6 +85,47 @@ argument, le fichier indiqué.
 
 `indicateurs.py` n'utilise que la bibliothèque standard : `csv`, `json`,
 `math`, `os`, `sys`, `datetime`.
+
+### Produire le livrable du décalage des zones
+
+```
+python exporter_communes.py
+python decalage.py
+python decalage.py --sql
+```
+
+`exporter_communes.py` appelle l'API et écrit les 32 séries (16 communes, 2
+horizons) dans `data/export/`, dossier non versionné. Un fichier déjà
+présent est conservé : la commande se relance sans refaire les appels.
+
+`decalage.py` lit ces 32 fichiers, écarte au passage les valeurs impossibles
+avec `qualite.py`, et écrit `livrables/decalage-zones-2050.csv`. Avec
+`--sql`, il régénère aussi `sql/05-insertion-faits.sql` ; il refuse si une
+commune n'a pas ses deux exports, pour ne pas écrire un fichier incomplet.
+
+`qualite.py` n'a pas de commande : il est appelé par `decalage.py`.
+
+### Vérifier que les faits n'ont pas bougé
+
+```
+python comparer_faits.py
+python comparer_faits.py origin/main
+```
+
+Régénérer `sql/05` un autre jour change toutes ses dates, donc un `git diff`
+signale tout le fichier. `comparer_faits.py` remplace les dates par un
+marqueur avant de comparer à la version commitée (`HEAD` par défaut, ou la
+référence indiquée), et dit si les faits eux-mêmes ont changé.
+
+### Régénérer la restitution
+
+```
+python restitution.py
+```
+
+À lancer après chargement de la base (`sql/01` à `sql/05`). Il lit la vue
+`V_Fourchette_Region` et le détail par modèle, et réécrit
+`docs/restitution-sprint1.md`, consultable sans base de données.
 
 ## Changer un seuil
 
