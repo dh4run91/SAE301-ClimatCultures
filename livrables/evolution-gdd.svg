@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="660" viewBox="0 0 960 660" role="img" aria-labelledby="titre desc" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title id="titre">Vigne (raisin de cuve) a Reims : degres-jours de croissance, annee par annee</title>
+<desc id="desc">Degres-jours de croissance cumules de avril a septembre, en degres-jours, a Reims (INSEE 51454), pour la culture Vigne (raisin de cuve). Deux panneaux separes : 2011-2020 et 2041-2050 ; les annees 2021 a 2040 n'ont pas ete telechargees et ne sont pas reliees. Modele CMCC_CM2_VHR4 (trait plein, ronds) : moyenne 1211.8 degres-jours sur 2011-2020, 1481.2 degres-jours sur 2041-2050. Modele MRI_AGCM3_2_S (trait tirete, carres creux) : moyenne 1120.5 degres-jours sur 2011-2020, 1332.1 degres-jours sur 2041-2050. Seuil de maturite de la culture : 1300 degres-jours. Source : Open-Meteo Climate API (open-meteo.com), licence CC BY 4.0, scenario d'emissions unique, environ RCP 8.5.</desc>
+<rect width="960" height="660" fill="#ffffff"/>
+<text x="22" y="34" font-size="21" font-weight="700" fill="#1a1a1a">Vigne (raisin de cuve) a Reims : degres-jours de croissance, annee par annee</text>
+<text x="22" y="58" font-size="13.5" fill="#444444">Fenetre de avril a septembre, une valeur par annee. Le verdict compare la moyenne de la periode au seuil, pas une annee isolee.</text>
+<polyline points="22.0,86.0 62.0,86.0" fill="none" stroke="#0072B2" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="42.0" cy="86.0" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<text x="72" y="90.5" font-size="13" fill="#1a1a1a">CMCC_CM2_VHR4 (trait plein, ronds) : moyenne 1211.8 (insuffisant) sur 2011-2020, 1481.2 (viable) sur 2041-2050, en degres-jours</text>
+<polyline points="22.0,108.0 62.0,108.0" fill="none" stroke="#C46200" stroke-width="2.2" stroke-dasharray="8 5" stroke-linejoin="round"/>
+<rect x="37.0" y="103.0" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<text x="72" y="112.5" font-size="13" fill="#1a1a1a">MRI_AGCM3_2_S (trait tirete, carres creux) : moyenne 1120.5 (insuffisant) sur 2011-2020, 1332.1 (viable) sur 2041-2050, en degres-jours</text>
+<rect x="92.0" y="172" width="377.0" height="318" fill="#f7f7f7" stroke="#bbbbbb"/>
+<text x="280.5" y="164" font-size="14" font-weight="700" text-anchor="middle" fill="#1a1a1a">Reference 2011-2020</text>
+<line x1="92.0" y1="490.0" x2="469.0" y2="490.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="92.0" y1="437.0" x2="469.0" y2="437.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="92.0" y1="384.0" x2="469.0" y2="384.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="92.0" y1="331.0" x2="469.0" y2="331.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="92.0" y1="278.0" x2="469.0" y2="278.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="92.0" y1="225.0" x2="469.0" y2="225.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="92.0" y1="172.0" x2="469.0" y2="172.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="114.0" y1="490" x2="114.0" y2="495" stroke="#555555"/>
+<text x="114.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2011</text>
+<line x1="151.0" y1="490" x2="151.0" y2="495" stroke="#555555"/>
+<text x="151.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2012</text>
+<line x1="188.0" y1="490" x2="188.0" y2="495" stroke="#555555"/>
+<text x="188.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2013</text>
+<line x1="225.0" y1="490" x2="225.0" y2="495" stroke="#555555"/>
+<text x="225.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2014</text>
+<line x1="262.0" y1="490" x2="262.0" y2="495" stroke="#555555"/>
+<text x="262.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2015</text>
+<line x1="299.0" y1="490" x2="299.0" y2="495" stroke="#555555"/>
+<text x="299.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2016</text>
+<line x1="336.0" y1="490" x2="336.0" y2="495" stroke="#555555"/>
+<text x="336.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2017</text>
+<line x1="373.0" y1="490" x2="373.0" y2="495" stroke="#555555"/>
+<text x="373.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2018</text>
+<line x1="410.0" y1="490" x2="410.0" y2="495" stroke="#555555"/>
+<text x="410.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2019</text>
+<line x1="447.0" y1="490" x2="447.0" y2="495" stroke="#555555"/>
+<text x="447.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2020</text>
+<rect x="553.0" y="172" width="377.0" height="318" fill="#f7f7f7" stroke="#bbbbbb"/>
+<text x="741.5" y="164" font-size="14" font-weight="700" text-anchor="middle" fill="#1a1a1a">Projection 2041-2050</text>
+<line x1="553.0" y1="490.0" x2="930.0" y2="490.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="553.0" y1="437.0" x2="930.0" y2="437.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="553.0" y1="384.0" x2="930.0" y2="384.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="553.0" y1="331.0" x2="930.0" y2="331.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="553.0" y1="278.0" x2="930.0" y2="278.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="553.0" y1="225.0" x2="930.0" y2="225.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="553.0" y1="172.0" x2="930.0" y2="172.0" stroke="#dddddd" stroke-width="1"/>
+<line x1="575.0" y1="490" x2="575.0" y2="495" stroke="#555555"/>
+<text x="575.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2041</text>
+<line x1="612.0" y1="490" x2="612.0" y2="495" stroke="#555555"/>
+<text x="612.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2042</text>
+<line x1="649.0" y1="490" x2="649.0" y2="495" stroke="#555555"/>
+<text x="649.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2043</text>
+<line x1="686.0" y1="490" x2="686.0" y2="495" stroke="#555555"/>
+<text x="686.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2044</text>
+<line x1="723.0" y1="490" x2="723.0" y2="495" stroke="#555555"/>
+<text x="723.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2045</text>
+<line x1="760.0" y1="490" x2="760.0" y2="495" stroke="#555555"/>
+<text x="760.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2046</text>
+<line x1="797.0" y1="490" x2="797.0" y2="495" stroke="#555555"/>
+<text x="797.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2047</text>
+<line x1="834.0" y1="490" x2="834.0" y2="495" stroke="#555555"/>
+<text x="834.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2048</text>
+<line x1="871.0" y1="490" x2="871.0" y2="495" stroke="#555555"/>
+<text x="871.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2049</text>
+<line x1="908.0" y1="490" x2="908.0" y2="495" stroke="#555555"/>
+<text x="908.0" y="510" font-size="12" text-anchor="middle" fill="#333333">2050</text>
+<text x="84" y="494.0" font-size="12" text-anchor="end" fill="#333333">800</text>
+<text x="84" y="441.0" font-size="12" text-anchor="end" fill="#333333">1000</text>
+<text x="84" y="388.0" font-size="12" text-anchor="end" fill="#333333">1200</text>
+<text x="84" y="335.0" font-size="12" text-anchor="end" fill="#333333">1400</text>
+<text x="84" y="282.0" font-size="12" text-anchor="end" fill="#333333">1600</text>
+<text x="84" y="229.0" font-size="12" text-anchor="end" fill="#333333">1800</text>
+<text x="84" y="176.0" font-size="12" text-anchor="end" fill="#333333">2000</text>
+<text x="22" y="331.0" font-size="13" text-anchor="middle" fill="#1a1a1a" transform="rotate(-90 22 331.0)">En degres-jours, par annee</text>
+<text x="480.0" y="530" font-size="13" text-anchor="middle" fill="#1a1a1a">Annee</text>
+<line x1="500.0" y1="497" x2="510.0" y2="483" stroke="#555555" stroke-width="1.6"/>
+<line x1="512.0" y1="497" x2="522.0" y2="483" stroke="#555555" stroke-width="1.6"/>
+<text x="511.0" y="196.0" font-size="12" text-anchor="middle" fill="#666666">2021</text>
+<text x="511.0" y="212.0" font-size="12" text-anchor="middle" fill="#666666">a 2040 :</text>
+<text x="511.0" y="228.0" font-size="12" text-anchor="middle" fill="#666666">pas de</text>
+<text x="511.0" y="244.0" font-size="12" text-anchor="middle" fill="#666666">donnees</text>
+<line x1="92.0" y1="357.5" x2="469.0" y2="357.5" stroke="#222222" stroke-width="1.8" stroke-dasharray="2 3"/>
+<line x1="553.0" y1="357.5" x2="930.0" y2="357.5" stroke="#222222" stroke-width="1.8" stroke-dasharray="2 3"/>
+<text x="511.0" y="351.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#222222">seuil</text>
+<text x="511.0" y="372.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#222222">1300</text>
+<line x1="22" y1="130" x2="62" y2="130" stroke="#222222" stroke-width="1.8" stroke-dasharray="2 3"/>
+<text x="72" y="134.5" font-size="13" fill="#1a1a1a">Seuil de maturite : 1300 degres-jours. Verdict : viable si la moyenne de la periode l'atteint, insuffisant sinon</text>
+<g class="serie" data-horizon="REF_2011_2020" data-modele="CMCC_CM2_VHR4">
+<polyline points="114.0,355.9 151.0,473.2 188.0,373.1 225.0,348.0 262.0,396.3 299.0,410.4 336.0,380.5 373.0,396.9 410.0,405.5 447.0,268.9" fill="none" stroke="#0072B2" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="114.0" cy="355.9" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="151.0" cy="473.2" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="188.0" cy="373.1" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="225.0" cy="348.0" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="262.0" cy="396.3" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="299.0" cy="410.4" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="336.0" cy="380.5" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="373.0" cy="396.9" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="410.0" cy="405.5" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="447.0" cy="268.9" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+</g>
+<g class="serie" data-horizon="REF_2011_2020" data-modele="MRI_AGCM3_2_S">
+<polyline points="114.0,433.9 151.0,453.8 188.0,316.8 225.0,431.0 262.0,416.0 299.0,359.8 336.0,329.5 373.0,457.5 410.0,394.9 447.0,457.4" fill="none" stroke="#C46200" stroke-width="2.2" stroke-dasharray="8 5" stroke-linejoin="round"/>
+<rect x="109.0" y="428.9" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="146.0" y="448.8" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="183.0" y="311.8" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="220.0" y="426.0" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="257.0" y="411.0" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="294.0" y="354.8" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="331.0" y="324.5" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="368.0" y="452.5" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="405.0" y="389.9" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="442.0" y="452.4" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+</g>
+<g class="serie" data-horizon="PROJ_2041_2050" data-modele="CMCC_CM2_VHR4">
+<polyline points="575.0,334.6 612.0,330.0 649.0,297.2 686.0,294.2 723.0,346.4 760.0,318.1 797.0,309.1 834.0,219.8 871.0,325.4 908.0,319.9" fill="none" stroke="#0072B2" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="575.0" cy="334.6" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="612.0" cy="330.0" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="649.0" cy="297.2" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="686.0" cy="294.2" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="723.0" cy="346.4" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="760.0" cy="318.1" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="797.0" cy="309.1" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="834.0" cy="219.8" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="871.0" cy="325.4" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+<circle cx="908.0" cy="319.9" r="4.8" fill="#0072B2" stroke="#ffffff" stroke-width="1.2"/>
+</g>
+<g class="serie" data-horizon="PROJ_2041_2050" data-modele="MRI_AGCM3_2_S">
+<polyline points="575.0,369.2 612.0,353.6 649.0,373.9 686.0,244.4 723.0,345.9 760.0,380.2 797.0,351.6 834.0,396.5 871.0,361.1 908.0,313.6" fill="none" stroke="#C46200" stroke-width="2.2" stroke-dasharray="8 5" stroke-linejoin="round"/>
+<rect x="570.0" y="364.2" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="607.0" y="348.6" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="644.0" y="368.9" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="681.0" y="239.4" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="718.0" y="340.9" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="755.0" y="375.2" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="792.0" y="346.6" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="829.0" y="391.5" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="866.0" y="356.1" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+<rect x="903.0" y="308.6" width="10" height="10" fill="none" stroke="#C46200" stroke-width="2.2"/>
+</g>
+<text x="22" y="556" font-size="12" fill="#444444">Source : Open-Meteo Climate API (open-meteo.com), licence CC BY 4.0. Un seul scenario d'emissions, environ RCP 8.5 ; deux modeles climatiques.</text>
+<text x="22" y="574" font-size="12" fill="#444444">2011-2020 : 10 annees calculees par modele ; 2041-2050 : 10 annees calculees par modele.</text>
+<text x="22" y="592" font-size="12" fill="#444444">Les annees 2021 a 2040 n'ont pas ete telechargees : rien ne relie les deux periodes.</text>
+<text x="22" y="610" font-size="12" fill="#444444">Calcul : indicateurs.py, equipe 9. Une annee non calculable n'a pas de point, jamais un zero. Une annee seule n'est pas une prevision.</text>
+</svg>

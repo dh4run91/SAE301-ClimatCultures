@@ -1298,6 +1298,219 @@ def test_controle_seuils_en_ligne_de_commande():
     assert r.stdout.count("(hors MVP)") == 6 and r.stdout.count("(MVP)") == 4
 
 
+# ---------------------------------------------------------------------------
+# courbes.py (issue #103) : valeurs annee par annee d'un indicateur.
+# Invariant central : la moyenne des valeurs annuelles, arrondie a 0,1, est le
+# fait ecrit dans sql/05-insertion-faits.sql. Si l'egalite ne tombe pas, c'est
+# que courbes.py a recalcule quelque chose a sa facon : corriger le calcul,
+# jamais le test.
+# ---------------------------------------------------------------------------
+
+import courbes  # noqa: E402
+import comparer_faits  # noqa: E402
+
+FAITS_SQL = os.path.join(RACINE, "sql", "05-insertion-faits.sql")
+
+
+def _faits_en_base():
+    """cle (commune, culture, horizon, modele, indicateur) -> (valeur, nb_annees).
+
+    Lu par comparer_faits.faits, le lecteur deja versionne de sql/05. NULL
+    reste None, jamais 0.
+    """
+    with open(FAITS_SQL, encoding="utf-8-sig") as f:
+        brut = comparer_faits.faits(f.read())
+    return {cle: (None if v == "NULL" else float(v), int(n)) for cle, (v, n) in brut.items()}
+
+
+def _verifier_invariant(code_insee, series, latitude, base, cultures=None):
+    """Compare moyenne des valeurs annuelles et fait en base, pour toutes les
+    cultures du MVP et tous leurs indicateurs a fenetre. Renvoie le nombre de
+    faits compares et la liste des ecarts.
+    """
+    compares, ecarts = 0, []
+    for id_culture in cultures or faits.CULTURES_TRAITEES:
+        for (culture, indicateur) in ind.FENETRES:
+            if culture != id_culture:
+                continue
+            for id_horizon, par_modele in series.items():
+                for id_modele, serie in par_modele.items():
+                    annuelles, _unite = courbes.valeurs_annuelles(serie, id_culture,
+                                                                  indicateur, latitude)
+                    valeurs = [v for _a, v in annuelles if v is not None]
+                    moyenne = round(sum(valeurs) / len(valeurs), 1) if valeurs else None
+                    attendu = base[(code_insee, id_culture, id_horizon, id_modele, indicateur)]
+                    compares += 1
+                    if (moyenne, len(valeurs)) != attendu:
+                        ecarts.append((id_culture, indicateur, id_horizon, id_modele,
+                                       moyenne, len(valeurs), attendu))
+    return compares, ecarts
+
+
+def _series_reims_versionnees():
+    """Les series de Reims de data/test/, lues par decalage.charger_series.
+
+    On detourne chemin_export vers les fichiers versionnes : la serie passe
+    ainsi par le meme controle qualite que pour la base, et le test tourne
+    sur toute machine, meme sans data/export/.
+    """
+    fichiers = {dec.HORIZON_REF: REFERENCE, dec.HORIZON_PROJ: PROJECTION}
+    vrai_chemin = dec.chemin_export
+    try:
+        dec.chemin_export = lambda code, horizon: fichiers[horizon]
+        return {h: dec.charger_series("51454", h, avertir=False) for h in fichiers}
+    finally:
+        dec.chemin_export = vrai_chemin
+
+
+def test_courbes_moyenne_des_annees_egale_le_fait_en_base_vigne_reims():
+    """Le test central de l'issue #103, sur le resultat principal du jalon.
+
+    Vigne a Reims, degres-jours : la moyenne des dix valeurs annuelles de
+    chaque modele et de chaque horizon redonne le fait de sql/05, au dixieme.
+    """
+    series = _series_reims_versionnees()
+    base = _faits_en_base()
+    attendus = {(dec.HORIZON_REF, CMCC): 1211.8, (dec.HORIZON_REF, MRI): 1120.5,
+                (dec.HORIZON_PROJ, CMCC): 1481.2, (dec.HORIZON_PROJ, MRI): 1332.1}
+    for (h, m), valeur in attendus.items():
+        annuelles, unite = courbes.valeurs_annuelles(series[h][m], "VIGNE", "gdd",
+                                                     LATITUDE_REIMS)
+        valeurs = [v for _a, v in annuelles]
+        assert unite == "degres-jours", unite
+        assert len(valeurs) == 10 and None not in valeurs, annuelles
+        # Des annees toutes egales feraient passer une moyenne recopiee.
+        assert len(set(valeurs)) > 1, valeurs
+        assert base[("51454", "VIGNE", h, m, "gdd")] == (valeur, 10)
+        assert round(sum(valeurs) / len(valeurs), 1) == valeur, (h, m, valeurs)
+
+
+def test_courbes_invariant_tous_indicateurs_reims_versionne():
+    """Meme invariant sur les 4 cultures et tous leurs indicateurs a Reims.
+
+    Couvre les fenetres qui traversent le 31 decembre : le gel de dormance de
+    la vigne et les degres-jours du ble n'ont que 9 campagnes completes, et
+    nb_annees en base vaut 9.
+    """
+    compares, ecarts = _verifier_invariant("51454", _series_reims_versionnees(),
+                                           LATITUDE_REIMS, _faits_en_base())
+    assert compares == 2 * 2 * sum(1 for c, _i in ind.FENETRES
+                                   if c in faits.CULTURES_TRAITEES), compares
+    assert not ecarts, ecarts[:5]
+
+
+def test_courbes_invariant_sur_les_seize_communes_de_l_export():
+    """Invariant sur tous les faits de sql/05 a valeur annuelle, depuis data/export/.
+
+    data/export/ n'est pas versionne (.gitignore) : sur une machine sans
+    exports, le test le dit et ne verifie rien de plus que les deux tests
+    precedents.
+    """
+    from referentiel import DOSSIER_EXPORT, lire_communes
+    if not os.path.isdir(DOSSIER_EXPORT) or not os.listdir(DOSSIER_EXPORT):
+        print("       (data/export/ absent ou vide : invariant sur les 16 communes "
+              "non verifie ici)")
+        return
+    communes = lire_communes()
+    base = _faits_en_base()
+    total, ecarts, sans_export = 0, [], []
+    for c in communes:
+        series = courbes.charger(c["code_insee"])
+        if series is None:
+            sans_export.append(c["code_insee"])
+            continue
+        n, e = _verifier_invariant(c["code_insee"], series, c["latitude"], base)
+        total += n
+        ecarts += [(c["code_insee"],) + x for x in e]
+    assert not sans_export, f"exports incomplets : {sans_export}"
+    assert total == 16 * 2 * 2 * sum(1 for cu, _i in ind.FENETRES
+                                     if cu in faits.CULTURES_TRAITEES), total
+    assert not ecarts, ecarts[:5]
+
+
+def test_courbes_annee_non_calculable_reste_vide_jamais_zero():
+    """Une annee sans couverture suffisante vaut None, et une case vide au CSV."""
+    jours = []
+    for annee in (2045, 2046):
+        d = date(annee, 1, 1)
+        while d.year == annee:
+            # 2046 : temperatures absentes d'avril a septembre.
+            vide = annee == 2046 and 4 <= d.month <= 9
+            jours.append({"date": d, "t_min": None if vide else 12.0,
+                          "t_max": None if vide else 24.0, "precip": 1.0})
+            d += timedelta(days=1)
+    annuelles, unite = courbes.valeurs_annuelles(jours, "VIGNE", "gdd", LATITUDE_REIMS)
+    assert annuelles[0][0] == 2045 and annuelles[0][1] is not None, annuelles
+    assert annuelles[1] == (2046, None), annuelles
+
+    commune = {"code_insee": "51454", "nom": "Reims", "latitude": LATITUDE_REIMS}
+    series = {dec.HORIZON_REF: {MRI: jours}, dec.HORIZON_PROJ: {MRI: jours}}
+    lignes = courbes.lignes_commune(commune, series, ["VIGNE"], "gdd")
+    with tempfile.TemporaryDirectory() as dossier:
+        chemin = courbes.ecrire_csv(lignes, os.path.join(dossier, "evolution-gdd.csv"))
+        with open(chemin, encoding="utf-8") as f:
+            rangs = list(csv.DictReader(f, delimiter=";"))
+    assert list(rangs[0]) == list(courbes.COLONNES), list(rangs[0])
+    vides = [r for r in rangs if r["annee"] == "2046"]
+    assert len(vides) == 2 and all(r["valeur"] == "" for r in vides), vides
+    assert all(r["unite"] == "degres-jours" for r in rangs)
+
+
+def _svg_reims():
+    series = _series_reims_versionnees()
+    annuelles, moyennes, verdicts = {}, {}, {}
+    for h, par_modele in series.items():
+        annuelles[h], moyennes[h], verdicts[h] = {}, {}, {}
+        for m, serie in par_modele.items():
+            annuelles[h][m], unite = courbes.valeurs_annuelles(serie, "VIGNE", "gdd",
+                                                               LATITUDE_REIMS)
+            v, _u, nb = courbes.valeur_indicateur(serie, "VIGNE", "gdd", LATITUDE_REIMS)
+            moyennes[h][m] = (v, nb)
+            verdicts[h][m] = ind.verdict(serie, "VIGNE", LATITUDE_REIMS)[1]
+    commune = {"code_insee": "51454", "nom": "Reims", "latitude": LATITUDE_REIMS}
+    return courbes.graphique(commune, "VIGNE", "gdd", annuelles, moyennes, unite, verdicts)
+
+
+def test_courbes_svg_ne_relie_jamais_2020_a_2041():
+    """Aucun trait ne passe d'un panneau a l'autre : 2021-2040 n'existe pas."""
+    import xml.etree.ElementTree as ET
+    racine = ET.fromstring(_svg_reims())
+    ns = "{http://www.w3.org/2000/svg}"
+    series = [g for g in racine.iter(ns + "g") if g.get("class") == "serie"]
+    assert len(series) == 4, len(series)
+    limites = {}
+    for g in series:
+        xs = [float(p.split(",")[0]) for pl in g.iter(ns + "polyline")
+              for p in pl.get("points").split()]
+        assert xs, g.attrib
+        limites[g.get("data-horizon")] = limites.get(g.get("data-horizon"), []) + xs
+    # Toutes les abscisses de la reference sont a gauche de toutes celles de
+    # la projection, et aucune polyligne ne melange les deux groupes.
+    assert max(limites[dec.HORIZON_REF]) < min(limites[dec.HORIZON_PROJ]), limites
+
+
+def test_courbes_svg_se_lit_seul():
+    """Titre et description, unite, seuil, source, scenario, modeles sans couleur."""
+    import xml.etree.ElementTree as ET
+    svg = _svg_reims()
+    racine = ET.fromstring(svg)
+    ns = "{http://www.w3.org/2000/svg}"
+    assert racine.find(ns + "title") is not None and racine.find(ns + "desc") is not None
+    desc = racine.find(ns + "desc").text
+    for morceau in ("1211.8", "1120.5", "1481.2", "1332.1", "1300"):
+        assert morceau in desc, morceau
+    for morceau in ("degres-jours", "CC BY 4.0", "Open-Meteo Climate", "RCP 8.5",
+                    "10 annees calculees par modele", "Seuil de maturite : 1300"):
+        assert morceau in svg, morceau
+    # Les modeles se distinguent sans la couleur : un trait plein et un
+    # tirete, des ronds et des carres.
+    traits = [pl.get("stroke-dasharray") for pl in racine.iter(ns + "polyline")]
+    assert None in traits and "8 5" in traits, set(traits)
+    assert len(list(racine.iter(ns + "circle"))) > 0 and len(list(racine.iter(ns + "rect"))) > 2
+    # Ni rouge ni vert : la paire est bleu et orange.
+    assert {st["couleur"] for st in courbes.STYLES} == {"#0072B2", "#C46200"}
+
+
 if __name__ == "__main__":
     tests = [(nom, f) for nom, f in sorted(globals().items())
              if nom.startswith("test_") and callable(f)]
