@@ -204,7 +204,13 @@ aussi une protection : la base n'est joignable que depuis le serveur.
   compte n'est supprimé automatiquement.
 - **Planification :** la tâche planifiée AlwaysData qui lancerait le script
   chaque nuit **n'est pas encore configurée**. Elle reste à créer après
-  validation par l'équipe, et le test reste à exécuter sur une vraie base.
+  validation par l'équipe.
+- **Test :** `sql/07b-test-purge-rgpd.sql` a été exécuté le 18 décembre 2026
+  par Seb sur une base locale MySQL 9.7.4 (Wamp), sans erreur SQL. Les
+  compteurs affichés sont conformes à l'attendu (sessions, comptes, favoris,
+  limites : 2/1/2/1 avant la purge, 1/1/1/0 après la purge automatique,
+  0/0/0/0 après la suppression du compte), et le `ROLLBACK` laisse les
+  tables vides. Il n'a pas encore été exécuté sur la base d'AlwaysData.
 
 ## 8. Mentions à afficher
 
@@ -237,7 +243,8 @@ Restent à faire, ou à confirmer, avant toute mise en service :
 
 - l'e-mail d'avertissement avant la suppression d'un compte inactif ;
 - la tâche planifiée de purge sur AlwaysData, et l'exécution du test de
-  `sql/07b-test-purge-rgpd.sql` sur une vraie base ;
+  `sql/07b-test-purge-rgpd.sql` sur la base d'AlwaysData (il a été exécuté
+  sur une base locale) ;
 - les pages « Mentions légales » et « Données personnelles », avec le
   contact à valider ;
 - la durée de conservation des journaux de l'hébergeur et l'adresse réelle
