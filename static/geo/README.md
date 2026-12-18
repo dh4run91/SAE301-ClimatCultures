@@ -1,0 +1,6 @@
+# Fond géographique Explorer
+
+- `explorer-fond.geojson` : extrait Europe occidentale du jeu Natural Earth **Admin 0 Countries 1:110m**, obtenu depuis le fichier `naturalearth_lowres.shp` distribué avec les fixtures Pyogrio. Géométries coupées à l'emprise [-16, 34, 23, 60], coordonnées arrondies à cinq décimales, propriétés réduites au nom, au marqueur France et au point de placement de l'étiquette. Domaine public : https://www.naturalearthdata.com/about/terms-of-use/. Ce fond est volontairement schématique à fort zoom.
+- `explorer-regions.geojson` et `explorer-departements.geojson` (facultatifs, produits par `python scripts/installer_explorer.py`) : versions simplifiées du projet https://github.com/gregoiredavid/france-geojson, à partir de **IGN ADMIN EXPRESS COG 2018** et **INSEE COG 2018**, Licence ouverte Etalab (https://www.etalab.gouv.fr/licence-ouverte-open-licence/). Tracés de contexte administratif, jamais des surfaces climatiques. Le script ne conserve que la géométrie, le code et le nom.
+
+Les points climatiques ne sont pas dans ces fichiers : ils sont lus en temps réel dans `Dim_Commune` et `Fact_Indicateur`. Aucune interpolation, aucun résultat de démonstration embarqué en production.
