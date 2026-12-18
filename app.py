@@ -10,6 +10,7 @@ from datetime import timedelta
 from dev.auth import installer
 from dev.explorer import bp as explorer_bp
 from dev.climat import bp as climat_bp
+from dev.evaluation_presentation import presentation, formater
 
 load_dotenv(Path(__file__).resolve().parent / '.env')
 app = Flask(__name__)
@@ -26,27 +27,8 @@ app.config.update(SECRET_KEY=os.getenv('FLASK_SECRET_KEY') or None,
 installer(app)
 app.register_blueprint(explorer_bp)
 app.register_blueprint(climat_bp)
-LABELS = {'gdd':'Cumul thermique (GDD)', 'gel':'Jours de gel', 'gel_dormance':'Gel en dormance',
-          'echaudage':'Jours d’échaudage', 'stress_thermique':'Stress thermique',
-          'bilan_hydrique':'Bilan hydrique', 'precipitations':'Précipitations', 'et0_hargreaves':'Évapotranspiration estimée'}
 
-
-def presentation(lignes, seuil):
-    groupes = {}
-    for f in lignes:
-        g = groupes.setdefault(f['indicateur'], {'nom':LABELS.get(f['indicateur'], f['indicateur']), 'unite':f['unite'], 'periodes':{}})
-        p = g['periodes'].setdefault(f['id_horizon'], {'libelle':f['libelle'], 'modeles':[]})
-        v = float(f['valeur']) if f['valeur'] is not None else None
-        p['modeles'].append({'nom':f['id_modele'], 'valeur':v, 'annees':f['nb_annees']})
-    for g in groupes.values():
-        for p in g['periodes'].values():
-            vals = [m['valeur'] for m in p['modeles'] if m['valeur'] is not None]
-            p['fourchette'] = (min(vals), max(vals)) if len(vals)==2 else None
-    verdicts = {}
-    for h,p in groupes.get('gdd',{}).get('periodes',{}).items():
-        valeurs = [m['valeur'] for m in p['modeles']]
-        verdicts[h] = 'Non calculable' if seuil is None or len(valeurs)!=2 or None in valeurs else ('Seuil atteint dans les deux modèles' if min(valeurs)>=seuil else 'Seuil non atteint dans les deux modèles' if max(valeurs)<seuil else 'Résultat divergent selon le modèle')
-    return groupes, verdicts
+app.add_template_filter(formater, 'eval_nombre')
 
 
 @app.route('/')
@@ -82,7 +64,7 @@ def evaluation():
             return erreur('Les seuils de cette culture sont encore en cours de validation par le pôle DATA.',422)
         mesures = client_openmeteo.Mesures()
         lignes = analyse.analyser(ville,culture, mesures=mesures)
-        groupes, verdicts = presentation(lignes,culture['gdd_maturite_cj'])
+        groupes, verdicts = presentation(lignes,culture['gdd_maturite_cj'],cid)
         return render_template('evaluation.html', ville=ville, culture=culture, groupes=groupes, verdicts=verdicts, donnees_partielles=bool(mesures.valeurs_manquantes))
     except client_openmeteo.ErreurClimat as exc:
         app.logger.warning('Analyse climatique: %s', exc.code)
