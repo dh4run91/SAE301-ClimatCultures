@@ -2,7 +2,9 @@
 
 SAÉ 3.01 « Climat & Cultures », équipe 9.
 BUT Informatique, IUT de Créteil-Vitry, site de Vitry-sur-Seine.
-Version 2, 17 octobre 2026, jalon 2.
+Version 3, 18 décembre 2026, jalon 4. Mise à jour pour dire ce qui est
+réellement en place dans le code (issue #100 fusionnée) et ce qui reste
+seulement prévu (issue #107).
 
 ## 1. Le constat de départ
 
@@ -14,10 +16,16 @@ publiques de référence. Un indicateur comme « 1 jour de gel au débourrement
 sur la vigne à Reims entre 2041 et 2050 » ne concerne personne en particulier :
 il est identique pour tous les visiteurs.
 
-Le RGPD n'entre donc en jeu que sur une partie périphérique : la session de
-navigation, les comptes utilisateurs et les favoris (inscrits en
-« Souhaitable » dans notre backlog), ainsi que les journaux techniques du
-serveur.
+Le RGPD n'entre donc en jeu que sur une partie périphérique : les comptes
+utilisateurs et la session de connexion qui leur est liée, les favoris
+(table prévue, interface pas encore développée), la limitation des
+tentatives de connexion, ainsi que les journaux techniques du serveur.
+
+**État au jalon 4.** Les comptes, la connexion, la modification d'adresse,
+l'export JSON et la suppression de compte sont codés (`dev/auth.py`,
+`dev/comptes.py`). Le tableau de la section 6 donne l'état de chaque droit.
+Les mesures qui ne sont pas encore codées sont signalées « prévu » dans ce
+document : elles ne doivent pas être présentées comme réalisées.
 
 ## 2. Une erreur de conception que nous corrigeons
 
@@ -41,8 +49,9 @@ données personnelles vivent dans des tables séparées, décrites plus bas.
 
 | Donnée | Finalité | Base légale | Conservation |
 |---|---|---|---|
-| Identifiant de session (UUID aléatoire) | Retenir les filtres entre deux pages et les favoris d'un visiteur sans compte | Intérêt légitime ; cookie strictement nécessaire au service demandé, exempté de consentement (art. 82 de la loi Informatique et Libertés) | 30 jours après sa création |
-| Favoris liés à une session (commune, culture) | Retrouver ses analyses sans créer de compte | Intérêt légitime | 30 jours, supprimés avec la session |
+| Identifiant de session (UUID aléatoire), lié à un compte | Maintenir la connexion d'une personne qui a un compte | Intérêt légitime ; cookie strictement nécessaire au service demandé, exempté de consentement (art. 82 de la loi Informatique et Libertés) | 30 jours après sa création, ou jusqu'à la déconnexion |
+| Adresse réseau pseudonymisée (empreinte HMAC-SHA-256 calculée avec le secret de l'application, jamais l'adresse IP brute) | Limiter à 10 le nombre de tentatives de connexion par fenêtre de 15 minutes (sécurité) | Intérêt légitime | Une fenêtre de 15 minutes ; les fenêtres expirées sont supprimées à la tentative suivante et par le script de purge |
+| Identifiant de session pour un visiteur sans compte, et favoris liés à cette session | Retenir les filtres et les favoris sans créer de compte | Intérêt légitime | **Prévu, non réalisé** : aujourd'hui, un visiteur sans compte ne reçoit aucune ligne `Session_Visiteur`. Durée prévue : 30 jours |
 | Adresse e-mail | Identifier un compte persistant | Exécution du contrat (conditions d'utilisation acceptées à l'inscription) | Jusqu'à suppression du compte |
 | Mot de passe (empreinte) | Authentifier | Exécution du contrat | Jusqu'à suppression du compte |
 | Favoris liés à un compte (commune, culture) | Retrouver ses analyses | Exécution du contrat | Jusqu'à suppression du compte |
@@ -57,6 +66,21 @@ en lui-même.
 Le compte est **facultatif**. L'application est entièrement utilisable sans
 en créer un : c'est l'application du principe de minimisation.
 
+**Cookie.** L'application pose un cookie signé, `HttpOnly`, `SameSite=Lax`
+(et `Secure` en production), qui contient l'identifiant de session et un
+jeton de protection contre les attaques CSRF, jamais d'adresse e-mail ni de
+mot de passe. Il est posé à la connexion, et dès l'affichage du formulaire
+de connexion ou d'inscription pour le jeton CSRF. Ce sont des cookies
+strictement nécessaires au service demandé : ils ne demandent pas de
+consentement, et nous n'affichons donc pas de bandeau de cookies.
+Aucun cookie de mesure d'audience ni de publicité n'est posé.
+
+**Consentement à l'inscription.** La personne coche une case « conditions
+d'utilisation » avant de créer son compte ; le serveur refuse l'inscription
+sinon (`templates/auth.html`, `dev/auth.py`). Cette case porte sur les
+conditions d'usage du projet, elle ne remplace pas la page d'information de
+la section 8, qui reste à réaliser.
+
 ## 4. Ce que nous ne collectons pas
 
 Et c'est volontaire, chaque ligne étant une décision :
@@ -66,10 +90,12 @@ Et c'est volontaire, chaque ligne étant une décision :
   de seize, il ne partage jamais sa position.
 - Pas de cookie publicitaire ni de traceur tiers. Aucun outil de mesure
   d'audience externe.
-- Pas d'exploitation des adresses IP. Elles figurent dans les journaux
-  techniques tenus par l'hébergeur, ce qui reste un traitement (voir le
-  tableau de la section 3), mais nous ne les utilisons à aucune autre fin
-  que la sécurité et le diagnostic.
+- Pas d'exploitation des adresses IP. Nous ne stockons jamais l'adresse IP
+  brute : seule son empreinte pseudonymisée sert, pendant 15 minutes, à
+  limiter les tentatives de connexion (voir le tableau de la section 3).
+  L'adresse figure aussi dans les journaux techniques tenus par
+  l'hébergeur, ce qui reste un traitement ; nous ne l'utilisons à aucune
+  autre fin que la sécurité et le diagnostic.
 - Pas de données agricoles réelles. L'utilisateur ne déclare ni sa parcelle,
   ni son exploitation, ni ses rendements.
 
@@ -77,6 +103,13 @@ Et c'est volontaire, chaque ligne étant une décision :
 
 Le script complet, avec les index utiles à la purge, est
 `sql/03-tables-rgpd.sql`. Il s'exécute après `01-creation-base.sql`.
+
+Depuis l'issue #100, `sql/06-authentification.sql` complète cette structure :
+il ajoute à `Session_Visiteur` une colonne `id_compte` (clé étrangère
+facultative, `ON DELETE CASCADE`) et crée la table `Auth_Limite`
+(clé pseudonymisée, expiration, nombre de tentatives). Supprimer un compte
+supprime donc aussi ses sessions et ses favoris. Le schéma ci-dessous est
+celui de `03` ; il ne montre pas ces deux ajouts.
 
 ```sql
 CREATE TABLE Session_Visiteur (
@@ -122,15 +155,15 @@ MySQL 8.0.16 ; les versions antérieures l'ignorent sans erreur.
 
 ## 6. Les droits des personnes
 
-| Droit | Mise en œuvre |
-|---|---|
-| Accès | Une page « Mes données » affiche tout ce que le compte contient |
-| Rectification | L'adresse e-mail est modifiable depuis la même page |
-| Effacement | Un bouton « Supprimer mon compte », effet immédiat, cascade comprise |
-| Limitation | Sur demande à l'adresse de contact : le compte est gelé (plus d'utilisation des données) le temps de traiter une contestation |
-| Portabilité | Export JSON de toutes les données du compte : e-mail, date de création, date de dernière visite et favoris |
-| Opposition | Refuser le cookie de session reste possible : l'application fonctionne, elle ne retient simplement plus les filtres ni les favoris anonymes |
-| Réclamation | Toute personne peut saisir la CNIL (cnil.fr) si elle estime que ses droits ne sont pas respectés |
+| Droit | Mise en œuvre | État au jalon 4 |
+|---|---|---|
+| Accès | La page `/compte` affiche l'e-mail, la date de création et la date de dernière visite | Réalisé |
+| Rectification | L'adresse e-mail est modifiable depuis la même page, après vérification du mot de passe | Réalisé |
+| Effacement | Un bouton « Supprimer mon compte » (route `/compte/supprimer`), après confirmation et vérification du mot de passe ; effet immédiat, sessions et favoris supprimés en cascade | Réalisé. Pour une demande hors interface : requête documentée dans `sql/07-purge-rgpd.sql` |
+| Limitation | Sur demande à l'adresse de contact : le compte est gelé (plus d'utilisation des données) le temps de traiter une contestation | Prévu, procédure manuelle, non codé |
+| Portabilité | Export JSON (`/compte/export`) : e-mail, date de création, date de dernière visite et favoris, sans l'empreinte du mot de passe | Réalisé |
+| Opposition | Aucun cookie de suivi n'est posé. Les seuls cookies sont strictement nécessaires à la connexion et au formulaire | Sans objet pour le moment |
+| Réclamation | Toute personne peut saisir la CNIL (cnil.fr) si elle estime que ses droits ne sont pas respectés | Information à afficher dans la page de la section 8 |
 
 Les demandes qui ne passent pas par l'interface, par exemple quand
 l'utilisateur ne peut plus se connecter, sont adressées à
@@ -158,18 +191,26 @@ des noms de variables sans valeur.
 sur le plan gratuit. Cette contrainte, qui nous gêne en développement, est
 aussi une protection : la base n'est joignable que depuis le serveur.
 
-**Purge.** Une tâche planifiée AlwaysData exécute chaque nuit deux
-suppressions :
+**Purge.** Le script `sql/07-purge-rgpd.sql` est écrit, avec un test
+`sql/07b-test-purge-rgpd.sql` annulé par un `ROLLBACK`. Il utilise
+`UTC_TIMESTAMP()`, car l'application enregistre ses dates en UTC.
 
-- les sessions dont `date_expiration` est dépassée, et par cascade leurs
-  favoris ;
-- les comptes dont `derniere_visite` remonte à plus de 24 mois, après un
-  e-mail d'avertissement resté sans reconnexion pendant 30 jours.
+- **Fait par le script :** suppression des sessions dont `date_expiration`
+  est dépassée (leurs favoris partent en cascade) et des fenêtres de
+  limitation de tentatives expirées.
+- **Comptes inactifs depuis plus de 24 mois :** le script ne fait que les
+  lister. La suppression doit suivre un e-mail d'avertissement resté sans
+  reconnexion pendant 30 jours. Cet e-mail n'est **pas réalisé** : aucun
+  compte n'est supprimé automatiquement.
+- **Planification :** la tâche planifiée AlwaysData qui lancerait le script
+  chaque nuit **n'est pas encore configurée**. Elle reste à créer après
+  validation par l'équipe, et le test reste à exécuter sur une vraie base.
 
 ## 8. Mentions à afficher
 
 Deux pages, prévues dans les maquettes sous « Mentions légales » et
-« Données personnelles » :
+« Données personnelles ». **Elles ne sont pas encore réalisées** : le
+contact à afficher est à valider avec l'équipe. Contenu prévu :
 
 - Le responsable du traitement. Dans ce cadre pédagogique, c'est
   l'établissement : l'Université Paris-Est Créteil (UPEC), dont dépend
@@ -187,9 +228,21 @@ Deux pages, prévues dans les maquettes sous « Mentions légales » et
 
 ## 9. Limite assumée
 
-Ce document décrit une conception, pas un traitement en production. Le projet
-est pédagogique, il n'y a ni utilisateurs réels, ni registre des traitements
-au sens de l'article 30, ni analyse d'impact.
+Ce document décrit une conception, dont une partie est maintenant codée (voir
+la section 6), mais pas un traitement en production. Le projet est
+pédagogique, il n'y a ni utilisateurs réels, ni registre des traitements au
+sens de l'article 30, ni analyse d'impact.
+
+Restent à faire, ou à confirmer, avant toute mise en service :
+
+- l'e-mail d'avertissement avant la suppression d'un compte inactif ;
+- la tâche planifiée de purge sur AlwaysData, et l'exécution du test de
+  `sql/07b-test-purge-rgpd.sql` sur une vraie base ;
+- les pages « Mentions légales » et « Données personnelles », avec le
+  contact à valider ;
+- la durée de conservation des journaux de l'hébergeur et l'adresse réelle
+  vue par l'application sur AlwaysData (`remote_addr`), dont dépend la
+  limitation des tentatives.
 
 Si l'application devait être mise en service, trois points demanderaient un
 examen :
