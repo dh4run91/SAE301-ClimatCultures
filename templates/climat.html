@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}Données climatiques · ClimAgricole{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/climat.css') }}">{% endblock %}
+{% block main_class %}clim-shell{% endblock %}
+{% block content %}
+<div id="clim" data-api="{{ url_for('climat.series') }}">
+  <div class="clim-intro">
+    <div><p class="eyebrow">OBSERVATOIRE CLIMATIQUE</p><h1>Le climat <span>en chiffres.</span></h1><p>Explorez les simulations journalières et comparez les conditions climatiques de référence à celles de 2050.</p></div>
+    <a class="clim-link" href="{{ url_for('explorer.page') }}">⌖ Explorer les territoires →</a>
+  </div>
+  <form id="clim-form" class="clim-panel clim-form">
+    <div class="clim-field"><label for="clim-commune">Commune de référence</label><select id="clim-commune" required {% if not communes %}disabled{% endif %}>{% for ville in communes %}<option value="{{ ville.id_commune }}" {% if ville.id_commune == code %}selected{% endif %}>{{ ville.nom }} · {{ ville.nom_region }}</option>{% endfor %}</select></div>
+    <div class="clim-form-info"><span>2011–2020 / 2041–2050</span><small>Deux modèles · séries journalières</small></div>
+    <button class="clim-primary" type="submit" {% if not communes %}disabled{% endif %}>Charger les données <span aria-hidden="true">→</span></button>
+  </form>
+  <noscript><p class="clim-alert">Activez JavaScript pour consulter les graphiques.</p></noscript>
+  <p id="clim-error" class="clim-alert" role="alert" {% if not erreur %}hidden{% endif %}>{{ erreur or '' }}</p>
+  <div id="clim-loading" class="clim-panel clim-empty" role="status" hidden><span class="clim-spinner"></span><h2>Récupération des séries…</h2><p>Le cache est consulté avant tout appel à Open-Meteo. Cela peut prendre quelques secondes.</p></div>
+  <section id="clim-empty" class="clim-panel clim-empty">
+    <div class="clim-empty-icon" aria-hidden="true">↗</div><h2>Comparez vingt années simulées</h2><p>Sélectionnez une commune puis chargez ses séries pour explorer les températures, les précipitations et les écarts entre modèles.</p>
+  </section>
+  <div id="clim-results" hidden>
+    <section class="clim-location"><div><p class="eyebrow" id="clim-region"></p><h2 id="clim-place"></h2></div><div class="clim-quality"><span id="clim-coverage"></span><small id="clim-quality-text"></small></div></section>
+    <div id="clim-warnings" class="clim-alert" role="status" hidden></div>
+    <section class="clim-kpis" id="clim-kpis" aria-label="Comparaison des horizons"></section>
+    <section class="clim-panel clim-controls" aria-label="Configuration des graphiques">
+      <div class="clim-field"><label for="clim-mode">Visualisation</label><select id="clim-mode"><option value="ref">2011–2020 · Référence</option><option value="proj" selected>2041–2050 · Projection</option><option value="season">Cycle saisonnier · comparer</option><option value="delta">Anomalies · futur moins référence</option></select></div>
+      <div class="clim-field" id="clim-grain-field"><label for="clim-grain">Granularité</label><select id="clim-grain"><option value="year">Annuelle</option><option value="month" selected>Mensuelle</option><option value="day">Journalière</option></select></div>
+      <div class="clim-field" id="clim-year-field" hidden><label for="clim-year">Année simulée</label><select id="clim-year"></select></div>
+      <div class="clim-field"><label for="clim-model">Modèle</label><select id="clim-model"><option value="all">Les deux modèles</option></select></div>
+      <div class="clim-field"><label for="clim-temp">Température</label><select id="clim-temp"><option value="temperature_2m_mean">Moyenne</option><option value="temperature_2m_min">Minimale</option><option value="temperature_2m_max">Maximale</option><option value="all">Min. / moy. / max.</option></select></div>
+    </section>
+    <div class="clim-chart-grid">
+      <section class="clim-panel clim-chart-panel"><div class="clim-chart-heading"><div><h2>Températures</h2><p id="clim-temp-note"></p></div><span class="clim-unit">°C</span></div><div id="clim-temp-chart" class="clim-chart" role="img" aria-label="Graphique des températures"></div></section>
+      <section class="clim-panel clim-chart-panel"><div class="clim-chart-heading"><div><h2>Précipitations</h2><p id="clim-rain-note"></p></div><span class="clim-unit">mm</span></div><div id="clim-rain-chart" class="clim-chart" role="img" aria-label="Graphique des précipitations"></div></section>
+    </div>
+    <section class="clim-panel clim-method"><div><h2>Lire les résultats</h2><p>Les données sont des simulations, y compris pour 2011–2020, et non des relevés ni des prévisions météo. Les fourchettes représentent l'écart entre deux modèles, pas un intervalle de confiance.</p></div><div><h3>Qualité et agrégation</h3><p>La température est la moyenne des valeurs journalières de la variable choisie. La pluie est cumulée. Une période avec une valeur requise manquante reste non calculable ; une pluie nulle est une donnée valide.</p><p>Le cycle saisonnier compare la moyenne des mois homologues de dix années complètes. Les anomalies sont calculées modèle par modèle, sans extrapolation entre les horizons.</p></div></section>
+    <details class="clim-panel clim-details"><summary>Consulter les valeurs exactes (tableau accessible)</summary><div id="clim-table" class="clim-table-wrap"></div></details>
+    <details class="clim-panel clim-details"><summary>Couverture des séries et provenance</summary><div id="clim-series-quality" class="clim-table-wrap"></div><h3>Indicateurs par modèle</h3><div id="clim-kpi-models" class="clim-table-wrap"></div><p>Source : <a href="https://open-meteo.com/en/docs/climate-api">Open-Meteo Climate API</a> · deux modèles du contrat DATA · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Les données sont récupérées par le serveur, sans exposer la clé API.</p></details>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script defer src="{{ url_for('static', filename='vendor/echarts/echarts.min.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/climat-data.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/climat.js') }}"></script>
+{% endblock %}

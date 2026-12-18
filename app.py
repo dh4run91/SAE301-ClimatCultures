@@ -9,6 +9,7 @@ import re
 from datetime import timedelta
 from dev.auth import installer
 from dev.explorer import bp as explorer_bp
+from dev.climat import bp as climat_bp
 
 load_dotenv(Path(__file__).resolve().parent / '.env')
 app = Flask(__name__)
@@ -24,6 +25,7 @@ app.config.update(SECRET_KEY=os.getenv('FLASK_SECRET_KEY') or None,
                   SESSION_REFRESH_EACH_REQUEST=False)
 installer(app)
 app.register_blueprint(explorer_bp)
+app.register_blueprint(climat_bp)
 LABELS = {'gdd':'Cumul thermique (GDD)', 'gel':'Jours de gel', 'gel_dormance':'Gel en dormance',
           'echaudage':'Jours d’échaudage', 'stress_thermique':'Stress thermique',
           'bilan_hydrique':'Bilan hydrique', 'precipitations':'Précipitations', 'et0_hargreaves':'Évapotranspiration estimée'}
