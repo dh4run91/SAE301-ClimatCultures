@@ -65,7 +65,8 @@ class PagesLegalesTests(unittest.TestCase):
     def test_ne_presente_pas_comme_realise_ce_qui_ne_l_est_pas(self):
         _, html = self.lire('/donnees-personnelles')
         self.assertIn('La suppression automatique n’est pas en place', html)
-        self.assertIn('l’application ne les propose pas encore', html)
+        self.assertNotIn('ne les propose pas encore', html)
+        self.assertIn('« Ajouter aux favoris », uniquement si vous avez un compte', html)
         self.assertIn('Il n’y a pas d’historique', html)
 
     def test_durees_du_dossier_rgpd(self):

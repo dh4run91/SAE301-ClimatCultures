@@ -17,10 +17,10 @@ PAGES_GET = ('/', '/analyser', '/explorer', '/explorer/donnees', '/donnees-clima
              '/mentions-legales', '/donnees-personnelles', '/connexion', '/inscription',
              '/compte', '/compte/export')
 ROUTES_POST = ('/evaluation', '/compte/modifier', '/compte/supprimer', '/deconnexion',
-               '/connexion', '/inscription')
+               '/connexion', '/inscription', '/favoris/ajouter', '/favoris/retirer')
 PUBLIQUES_SANS_BASE = ('/', '/explorer', '/informations', '/mentions-legales', '/donnees-personnelles')
 PRIVEES = ('/compte', '/compte/export')
-POST_PRIVES = ('/compte/modifier', '/compte/supprimer')
+POST_PRIVES = ('/compte/modifier', '/compte/supprimer', '/favoris/ajouter', '/favoris/retirer')
 COUVERTES = set(PAGES_GET) | set(ROUTES_POST)
 
 
@@ -98,7 +98,7 @@ class RoutesTests(unittest.TestCase):
 
     def test_pages_publiques_avec_compte(self):
         self.connecte()
-        with patch('dev.comptes.lire_session', return_value=COMPTE), \
+        with patch('dev.comptes.lire_session', return_value=COMPTE), patch('dev.favoris.lister', return_value=[]), \
              patch('dev.database.selections', return_value=([], [])):
             accueil = self.web.get('/')
             for url in ('/', '/analyser', '/explorer', '/informations', '/mentions-legales',
@@ -110,7 +110,7 @@ class RoutesTests(unittest.TestCase):
 
     def test_pages_privees_non_mises_en_cache(self):
         self.connecte()
-        with patch('dev.comptes.lire_session', return_value=COMPTE):
+        with patch('dev.comptes.lire_session', return_value=COMPTE), patch('dev.favoris.lister', return_value=[]):
             reponse = self.web.get('/compte')
         self.assertEqual(reponse.headers['Cache-Control'], 'no-store')
 

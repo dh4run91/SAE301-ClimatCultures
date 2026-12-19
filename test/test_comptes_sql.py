@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 
 import bcrypt
 
-from dev import comptes, database
+from dev import comptes, database, favoris
 
 RACINE = Path(__file__).resolve().parent.parent
 
@@ -149,6 +149,79 @@ class ComptesTests(unittest.TestCase):
         self.assertFalse(comptes.password_valide('x' * 73))
         self.assertFalse(comptes.password_valide('é' * 37))
         self.assertFalse(comptes.password_valide('a' * 12 + '\x00'))
+
+
+class FavorisSqlTests(unittest.TestCase):
+    """Le vrai dev/favoris.py contre une connexion simulée."""
+
+    def test_toute_requete_est_limitee_au_compte(self):
+        with FausseBase([[], []]) as base:
+            favoris.lister(7)
+            favoris.existe(7, '05023', 'VIGNE')
+        with FausseBase([[]]) as base_ajout:
+            favoris.ajouter(7, '05023', 'VIGNE')
+        with FausseBase() as base_retrait:
+            favoris.retirer(7, '05023', 'VIGNE')
+        for requete in base.requetes + base_ajout.requetes + base_retrait.requetes:
+            sql, params = requete
+            if not sql.startswith('INSERT'):
+                self.assertIn('id_compte = %s', sql)
+            self.assertEqual(params[0], 7)
+            self.assertNotIn('05023', sql)
+
+    def test_lister_renvoie_les_noms_tries(self):
+        favori = [{'id_commune': '05023', 'commune': 'Briançon', 'nom_region': 'PACA',
+                   'id_culture': 'VIGNE', 'culture': 'Vigne'}]
+        with FausseBase([favori]) as base:
+            self.assertEqual(favoris.lister(7), favori)
+        sql, params = base.requetes[0]
+        self.assertIn('JOIN Dim_Commune', sql)
+        self.assertIn('JOIN Dim_Culture', sql)
+        self.assertIn('ORDER BY c.nom, k.nom', sql)
+        self.assertEqual(params, (7,))
+
+    def test_ajouter_insere_une_seule_fois(self):
+        with FausseBase([[]]) as base:
+            self.assertTrue(favoris.ajouter(7, '05023', 'VIGNE'))
+        self.assertEqual(len(base.requetes), 2)
+        self.assertTrue(base.requetes[0][0].startswith('SELECT id_favori FROM Favori'))
+        self.assertEqual(base.requetes[1], ('INSERT INTO Favori (id_compte, id_commune, id_culture) VALUES (%s, %s, %s)',
+                                            (7, '05023', 'VIGNE')))
+        base.conn.commit.assert_called_once()
+        with FausseBase([[{'id_favori': 3}]]) as base:
+            self.assertFalse(favoris.ajouter(7, '05023', 'VIGNE'))
+        self.assertEqual(len(base.requetes), 1)
+
+    def test_ajouter_deux_clics_simultanes_ne_cree_pas_de_doublon(self):
+        class Doublon(Exception):
+            errno = 1062
+        with FausseBase([[]]) as base:
+            base.cur.execute.side_effect = [None, Doublon('Duplicate entry')]
+            self.assertFalse(favoris.ajouter(7, '05023', 'VIGNE'))
+        base.conn.rollback.assert_called_once()
+        with FausseBase([[]]) as base:
+            base.cur.execute.side_effect = [None, RuntimeError('boom')]
+            with self.assertRaises(RuntimeError):
+                favoris.ajouter(7, '05023', 'VIGNE')
+
+    def test_retirer_ne_vise_qu_un_favori_du_compte(self):
+        with FausseBase() as base:
+            base.cur.rowcount = 1
+            self.assertTrue(favoris.retirer(7, '05023', 'VIGNE'))
+        self.assertEqual(base.requetes, [('DELETE FROM Favori WHERE id_compte = %s AND id_commune = %s AND id_culture = %s',
+                                          (7, '05023', 'VIGNE'))])
+        with FausseBase() as base:
+            base.cur.rowcount = 0
+            self.assertFalse(favoris.retirer(7, '05023', 'VIGNE'))
+
+    def test_schema_suppression_en_cascade_et_unicite(self):
+        schema = (RACINE / 'sql' / '03-tables-rgpd.sql').read_text(encoding='utf-8')
+        favori = schema[schema.index('CREATE TABLE Favori'):]
+        self.assertIn('fk_favori_compte  FOREIGN KEY (id_compte)', favori)
+        self.assertIn('ON DELETE CASCADE', favori.split('fk_favori_session')[0])
+        migration = ' '.join((RACINE / 'sql' / '08-favori-unique.sql').read_text(encoding='utf-8').split())
+        self.assertIn('ADD UNIQUE KEY uq_favori_compte (id_compte, id_commune, id_culture)', migration)
+        self.assertIn('DELETE f1 FROM Favori f1', migration)
 
 
 class AccesBaseTests(unittest.TestCase):

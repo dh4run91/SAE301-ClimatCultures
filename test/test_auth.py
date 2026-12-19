@@ -55,7 +55,8 @@ class AuthTests(unittest.TestCase):
         with patch('dev.comptes.authentifier', return_value=7), patch('dev.comptes.ouvrir', return_value='uuid-test'):
             self.assertEqual(self.form('/connexion').status_code, 303)
         row = dict(id_compte=7,email='exemple@example.org',date_creation=datetime(2026,1,1),derniere_visite=None)
-        with patch('dev.comptes.lire_session', return_value=row), patch('dev.comptes.fermer') as fermer:
+        with patch('dev.comptes.lire_session', return_value=row), patch('dev.favoris.lister', return_value=[]), \
+             patch('dev.comptes.fermer') as fermer:
             r = self.web.get('/compte'); self.assertEqual(r.status_code, 200); self.assertIn(b'exemple@example.org',r.data)
             self.assertEqual(r.headers['Cache-Control'],'no-store')
             self.assertEqual(self.web.post('/deconnexion').status_code,400)

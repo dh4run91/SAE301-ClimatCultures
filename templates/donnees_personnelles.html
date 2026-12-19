@@ -12,6 +12,7 @@
 <tbody>
 <tr><th scope="row">Adresse e-mail</th><td>Identifier votre compte</td><td>Exécution du contrat (conditions acceptées à l’inscription)</td><td>Jusqu’à la suppression du compte</td></tr>
 <tr><th scope="row">Mot de passe</th><td>Vous authentifier. Seule une empreinte est gardée (bcrypt), jamais le mot de passe lui-même.</td><td>Exécution du contrat</td><td>Jusqu’à la suppression du compte</td></tr>
+<tr><th scope="row">Favoris (une commune et une culture)</th><td>Retrouver vos analyses</td><td>Exécution du contrat</td><td>Jusqu’à ce que vous les retiriez, ou jusqu’à la suppression du compte</td></tr>
 <tr><th scope="row">Date de création et date de dernière visite</th><td>Repérer les comptes inactifs</td><td>Intérêt légitime</td><td>Jusqu’à la suppression du compte, 24 mois d’inactivité au plus</td></tr>
 <tr><th scope="row">Identifiant de session</th><td>Maintenir votre connexion</td><td>Intérêt légitime. Cookie strictement nécessaire.</td><td>30 jours après la connexion, ou jusqu’à la déconnexion</td></tr>
 <tr><th scope="row">Empreinte de votre adresse réseau</th><td>Limiter à 10 le nombre de tentatives de connexion par fenêtre de 15 minutes. Votre adresse IP n’est jamais enregistrée, seulement une empreinte calculée avec un secret.</td><td>Intérêt légitime (sécurité)</td><td>15 minutes</td></tr>
@@ -27,7 +28,7 @@
 <div class="table-wrap"><table><caption>Comment exercer vos droits</caption>
 <thead><tr><th scope="col">Droit</th><th scope="col">Comment</th></tr></thead>
 <tbody>
-<tr><th scope="row">Accès</th><td>La page <a href="{{ url_for('compte') }}">Mon espace</a> affiche votre e-mail, la date de création et la date de dernière visite.</td></tr>
+<tr><th scope="row">Accès</th><td>La page <a href="{{ url_for('compte') }}">Mon espace</a> affiche votre e-mail, la date de création, la date de dernière visite et vos favoris.</td></tr>
 <tr><th scope="row">Rectification</th><td>Vous modifiez votre e-mail depuis la même page, après avoir saisi votre mot de passe.</td></tr>
 <tr><th scope="row">Effacement</th><td>Le bouton « Supprimer mon compte » agit immédiatement. Vos sessions et vos favoris sont supprimés avec le compte.</td></tr>
 <tr><th scope="row">Portabilité</th><td>L’export JSON de la page Mon espace contient votre e-mail, vos dates et vos favoris, sans l’empreinte du mot de passe.</td></tr>
@@ -43,7 +44,7 @@
 <p>Pour les comptes inactifs, la durée maximale prévue est de 24 mois sans connexion. La suppression automatique n’est pas en place : elle suppose un e-mail d’avertissement qui n’existe pas encore. Aucun compte n’est donc supprimé sans votre action.</p></section>
 
 <section class="panel" aria-labelledby="t-favoris"><h2 id="t-favoris">Favoris et historique</h2>
-<p>Les favoris (une commune et une culture) sont prévus et leur table existe en base, mais l’application ne les propose pas encore : elle n’en enregistre aucun. Il n’y a pas d’historique d’analyses. Quand les favoris existeront, ils seront inclus dans l’export et supprimés avec le compte.</p></section>
+<p>Un favori est une commune et une culture que vous enregistrez avec le bouton « Ajouter aux favoris », uniquement si vous avez un compte. Vous les retrouvez et les retirez depuis la page Mon espace. Ils sont inclus dans l’export et supprimés avec le compte. Il n’y a pas d’historique d’analyses.</p></section>
 
 <section class="panel" aria-labelledby="t-resp"><h2 id="t-resp">Responsable du traitement</h2>
 <p>Dans ce cadre pédagogique, c’est l’Université Paris-Est Créteil (UPEC). L’équipe projet en est le contact. L’éditeur et l’hébergeur sont indiqués dans les <a href="{{ url_for('legal.mentions') }}">mentions légales</a>.</p></section>

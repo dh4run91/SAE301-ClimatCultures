@@ -17,6 +17,8 @@ LIGNES = [{'indicateur': 'gdd', 'unite': 'degres-jours', 'id_horizon': 'PROJ_204
            'id_modele': m, 'valeur': v, 'nb_annees': 10}
           for m, v in (('MRI_AGCM3_2_S', 1200), ('CMCC_CM2_VHR4', 1400))]
 EMAIL, MOT_DE_PASSE = 'visiteur@example.org', 'mot-de-passe-test'
+NOMS = {'05023': 'Briançon', '51454': 'Reims'}
+CULTURES = {'VIGNE': 'Vigne', 'MAIS_GRAIN': 'Maïs grain'}
 
 
 class ComptesEnMemoire:
@@ -24,6 +26,7 @@ class ComptesEnMemoire:
 
     def __init__(self):
         self.comptes, self.sessions, self.suivant = {}, {}, 1
+        self.favoris = {}
 
     def creer(self, email, password):
         ident = self.suivant
@@ -59,6 +62,7 @@ class ComptesEnMemoire:
 
     def supprimer(self, id_compte):
         self.comptes.pop(id_compte, None)
+        self.favoris.pop(id_compte, None)
         self.sessions = {s: i for s, i in self.sessions.items() if i != id_compte}
 
     def exporter(self, id_compte):
@@ -66,12 +70,37 @@ class ComptesEnMemoire:
         if not c:
             return None
         return {'email': c['email'], 'date_creation': c['date_creation'],
-                'derniere_visite': c['derniere_visite'], 'favoris': []}
+                'derniere_visite': c['derniere_visite'],
+                'favoris': [{'id_commune': a, 'id_culture': b} for a, b in self.favoris.get(id_compte, [])]}
+
+    def lister_favoris(self, id_compte):
+        return [{'id_commune': a, 'commune': NOMS[a], 'nom_region': 'PACA', 'id_culture': b, 'culture': CULTURES[b]}
+                for a, b in self.favoris.get(id_compte, [])]
+
+    def existe_favori(self, id_compte, commune, culture):
+        return (commune, culture) in self.favoris.get(id_compte, [])
+
+    def ajouter_favori(self, id_compte, commune, culture):
+        if self.existe_favori(id_compte, commune, culture):
+            return False
+        self.favoris.setdefault(id_compte, []).append((commune, culture))
+        return True
+
+    def retirer_favori(self, id_compte, commune, culture):
+        if not self.existe_favori(id_compte, commune, culture):
+            return False
+        self.favoris[id_compte].remove((commune, culture))
+        return True
 
     def installer(self, testcase):
         for nom in ('creer', 'authentifier', 'ouvrir', 'lire_session', 'fermer', 'verifier_mot_de_passe',
                     'modifier_email', 'supprimer', 'exporter'):
             patcher = patch(f'dev.comptes.{nom}', getattr(self, nom))
+            patcher.start()
+            testcase.addCleanup(patcher.stop)
+        for nom, fonction in (('lister', self.lister_favoris), ('existe', self.existe_favori),
+                              ('ajouter', self.ajouter_favori), ('retirer', self.retirer_favori)):
+            patcher = patch(f'dev.favoris.{nom}', fonction)
             patcher.start()
             testcase.addCleanup(patcher.stop)
         patcher = patch('dev.comptes.limiter', return_value=True)
@@ -184,9 +213,63 @@ class ParcoursTests(unittest.TestCase):
         self.assertEqual(self.web.get('/compte').status_code, 302)
         self.assertEqual(self.web.get('/').status_code, 200)
 
-    @unittest.skip('Favoris et historique : interface non développée (issues #140 et #143), rien à tester')
-    def test_ajout_et_suppression_des_favoris(self):
-        pass
+    def favori(self, action, commune='05023', culture='VIGNE'):
+        self.web.get('/compte')
+        with self.web.session_transaction() as session:
+            jeton = session['csrf']
+        with patch('dev.database.selection', return_value=(VILLE, CULTURE)):
+            return self.web.post(f'/favoris/{action}', data={'commune': commune, 'culture': culture,
+                                                              'csrf_token': jeton})
+
+    def test_favoris_de_l_ajout_a_la_suppression_du_compte(self):
+        self.inscrire()
+        self.assertIn('☆ Ajouter aux favoris', self.analyser().get_data(as_text=True))
+
+        reponse = self.favori('ajouter')
+        self.assertEqual(reponse.status_code, 303)
+        self.assertTrue(reponse.headers['Location'].endswith('/compte#favoris'))
+        self.assertIn('★ Dans vos favoris', self.analyser().get_data(as_text=True))
+        self.assertIn('Vigne</strong> à Briançon', self.web.get('/compte').get_data(as_text=True))
+
+        self.assertEqual(self.favori('ajouter').status_code, 303)
+        self.assertEqual(self.base.favoris[1], [('05023', 'VIGNE')])
+        self.assertEqual(json.loads(self.web.get('/compte/export').get_data(as_text=True))['favoris'],
+                         [{'id_commune': '05023', 'id_culture': 'VIGNE'}])
+
+        self.web.get('/compte')
+        with self.web.session_transaction() as session:
+            jeton = session['csrf']
+        self.assertEqual(self.web.post('/deconnexion', data={'csrf_token': jeton}).status_code, 303)
+        self.assertEqual(self.formulaire('/connexion', email=EMAIL, mot_de_passe=MOT_DE_PASSE).status_code, 303)
+        self.assertIn('Vigne</strong> à Briançon', self.web.get('/compte').get_data(as_text=True))
+
+        self.assertEqual(self.favori('retirer').status_code, 303)
+        self.assertEqual(self.base.favoris[1], [])
+        self.assertIn('Aucun favori', self.web.get('/compte').get_data(as_text=True))
+
+        self.favori('ajouter')
+        reponse = self.web.post('/compte/supprimer', data={'csrf_token': self.jeton('/compte'),
+                                                           'mot_de_passe': MOT_DE_PASSE, 'confirmer': 'oui'})
+        self.assertEqual(reponse.status_code, 303)
+        self.assertEqual(self.base.favoris, {})
+
+    def test_un_compte_ne_voit_ni_ne_retire_les_favoris_d_un_autre(self):
+        self.inscrire()
+        self.favori('ajouter')
+        premier = self.web
+        self.web = app.test_client()
+        self.formulaire('/inscription', email='autre@example.org', mot_de_passe='autre-mot-de-passe',
+                        confirmation='autre-mot-de-passe', conditions='oui')
+        self.assertNotIn('Briançon', self.web.get('/compte').get_data(as_text=True))
+        self.assertEqual(self.favori('retirer').status_code, 303)
+        self.assertEqual(self.base.favoris[1], [('05023', 'VIGNE')])
+        self.assertNotIn('Dans vos favoris', self.analyser().get_data(as_text=True))
+        self.web = premier
+
+    def test_visiteur_sans_compte_ne_peut_pas_enregistrer_de_favori(self):
+        reponse = self.web.post('/favoris/ajouter', data={'commune': '05023', 'culture': 'VIGNE'})
+        self.assertEqual(reponse.status_code, 302)
+        self.assertEqual(self.base.favoris, {})
 
 
 if __name__ == '__main__':
