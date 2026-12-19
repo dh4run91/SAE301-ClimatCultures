@@ -1,0 +1,112 @@
+{% extends 'base.html' %}{% block title %}Informations · ClimAgricole{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/informations.css') }}">{% endblock %}
+{% block content %}<a class="back" href="{{ url_for('accueil') }}">← Accueil</a><p class="eyebrow">INFORMATIONS</p><h1>Tendances climatiques et lecture des résultats</h1><p class="lead">Ce que disent les projections pour les communes de l’application, les indicateurs qui en découlent, et ce qu’il faut savoir pour lire les résultats avec recul.</p>
+<div class="info-layout">
+<nav class="info-nav panel" aria-label="Sections de la page"><ul>
+<li><a href="#chiffres">Chiffres clés</a></li>
+<li><a href="#tendances">Tendances</a></li>
+<li><a href="#consequences">Conséquences</a></li>
+<li><a href="#indicateurs">Les indicateurs</a></li>
+<li><a href="#modeles">Modèles et périodes</a></li>
+<li><a href="#projection">Projection ou prévision</a></li>
+<li><a href="#limites">Limites</a></li>
+<li><a href="#sources">Sources et licences</a></li>
+</ul></nav>
+<div class="info-content">
+
+<section class="panel" id="chiffres" aria-labelledby="t-chiffres"><p class="eyebrow">CHIFFRES CLÉS</p><h2 id="t-chiffres">L’essentiel en quatre chiffres</h2>
+{% if chiffres %}{% set ch = chiffres.changements %}
+<p>Calculés à partir des indicateurs enregistrés en base, les mêmes que ceux affichés dans les évaluations, entre 2011-2020 et 2041-2050.</p>
+<div class="kpis">
+<div class="kpi"><strong>{{ ch.total.get('devient viable', 0) }} <small>sur {{ ch.couples }}</small></strong><span>combinaisons commune × culture où la culture devient viable, les deux modèles étant d’accord</span></div>
+<div class="kpi"><strong>{{ ch.total.get("cesse d'etre viable", 0) }} <small>sur {{ ch.couples }}</small></strong><span>combinaisons où elle cesse de l’être, les deux modèles étant d’accord</span></div>
+<div class="kpi"><strong>{{ ch.total.get('discordant', 0) }} <small>sur {{ ch.couples }}</small></strong><span>combinaisons où les deux modèles se contredisent</span></div>
+<div class="kpi"><strong>{{ ch.ecart_moyen|round|int if ch.ecart_moyen is not none else '—' }}</strong><span>degrés-jours d’écart moyen entre les deux modèles en 2041-2050</span></div>
+</div>
+<h3>Périmètre de ces chiffres</h3>
+<p>{{ chiffres.communes }} communes de France métropolitaine, hors Corse, réparties sur {{ chiffres.regions }} régions ; {{ chiffres.cultures }} cultures ; {{ chiffres.modeles|length }} modèles climatiques ; deux périodes ({% for p in periodes %}{{ p.libelle }}, {{ p.role }}{% if not loop.last %} et {% endif %}{% endfor %}). Une combinaison commune × culture est comptée une fois. Les moyennes sont des moyennes simples entre communes, sans pondération par la surface agricole : elles décrivent cet échantillon, pas la France entière.</p>
+{% else %}<p class="alerte" role="status">Les chiffres sont momentanément indisponibles : la base de données ne répond pas. Le reste de la page reste valable.</p>{% endif %}</section>
+
+<section class="panel" id="tendances" aria-labelledby="t-tendances"><p class="eyebrow">TENDANCES</p><h2 id="t-tendances">Températures et précipitations</h2>
+{% if chiffres %}
+<p>Écart entre 2011-2020 et 2041-2050, moyenné sur les {{ chiffres.communes }} communes. Chaque case donne la fourchette entre les deux modèles : plus elle est large, plus l’incertitude l’est aussi. Un signe + indique une hausse, un signe − une baisse.</p>
+<p class="note">Ces indicateurs sont calculés sur la saison de chaque culture, pas sur l’année entière : l’application ne calcule pas de température moyenne annuelle.</p>
+<div class="table-wrap"><table><caption>Évolution des températures, par culture</caption>
+<thead><tr><th scope="col">Culture</th><th scope="col">Cumul de chaleur (degrés-jours)</th><th scope="col">Jours de gel</th><th scope="col">Jours de forte chaleur</th></tr></thead><tbody>
+{% for l in chiffres.tendances %}<tr><th scope="row">{{ l.nom }}</th><td class="num">{{ l.degres_jours or '—' }}</td><td class="num">{{ l.gel or '—' }}</td><td class="num">{{ l.forte_chaleur or '—' }}</td></tr>
+{% endfor %}</tbody></table></div>
+<p class="note">Pour le blé, les jours de forte chaleur sont les jours d’échaudage (avril à juin) ; pour les autres cultures, ce sont les jours de stress thermique (juillet-août).</p>
+<div class="table-wrap"><table><caption>Évolution des précipitations, d’avril à octobre</caption>
+<thead><tr><th scope="col">Indicateur</th><th scope="col">Écart entre les deux périodes</th></tr></thead><tbody>
+<tr><th scope="row">Précipitations cumulées</th><td class="num">{{ chiffres.pluie.precipitations_mm or '—' }} mm{% if chiffres.pluie.precipitations_pourcent %} ({{ chiffres.pluie.precipitations_pourcent }} %){% endif %}</td></tr>
+<tr><th scope="row">Bilan hydrique (pluie moins évapotranspiration)</th><td class="num">{{ chiffres.pluie.bilan_mm or '—' }} mm</td></tr>
+</tbody></table></div>
+<p class="note">Pour le bilan hydrique, un écart négatif signifie moins d’eau disponible pour la culture.</p>
+{% else %}<p class="alerte" role="status">Les tendances sont momentanément indisponibles : la base de données ne répond pas.</p>{% endif %}</section>
+
+<section class="panel" id="consequences" aria-labelledby="t-consequences"><p class="eyebrow">CONSÉQUENCES</p><h2 id="t-consequences">Ce que cela change pour les cultures</h2>
+<p>Pour chaque commune et chaque culture, le verdict compare le cumul de chaleur (en degrés-jours) au besoin de la culture pour atteindre sa maturité. Un changement n’est annoncé que si les deux modèles donnent la même réponse ; sinon la combinaison est classée « modèles en désaccord ».</p>
+{% if chiffres %}
+<div class="table-wrap"><table><caption>Nombre de communes, par culture et par évolution du verdict</caption>
+<thead><tr><th scope="col">Culture</th>{% for cle, libelle in classes %}<th scope="col">{{ libelle }}</th>{% endfor %}</tr></thead><tbody>
+{% for l in chiffres.changements.par_culture %}<tr><th scope="row">{{ l.nom }}</th>{% for cle, libelle in classes %}<td class="num">{{ l.compteurs.get(cle, 0) }}</td>{% endfor %}</tr>
+{% endfor %}</tbody></table></div>
+{% else %}<p class="alerte" role="status">Le détail par culture est momentanément indisponible : la base de données ne répond pas.</p>{% endif %}
+<p class="note">« Viable » veut dire que la culture reçoit assez de chaleur pour atteindre sa maturité. Cela ne garantit ni un bon rendement, ni l’absence de risque de gel ou de sécheresse. Le gel, le stress thermique et le bilan hydrique s’affichent à côté du verdict sans le modifier : les seuils sourcés sont des températures, pas des nombres de jours tolérables, et fixer un nombre de jours reviendrait à l’inventer.</p></section>
+
+<section class="panel" id="indicateurs" aria-labelledby="t-indicateurs"><p class="eyebrow">LES INDICATEURS</p><h2 id="t-indicateurs">Ce que mesure chaque indicateur</h2>
+<p>Chaque indicateur est calculé année par année sur la saison de la culture, puis moyenné sur les dix ans de la période.</p>
+<dl class="definitions">
+<dt>Cumul de chaleur (degrés-jours)</dt><dd>Somme, jour après jour, de la chaleur au-dessus d’une température de base propre à la culture. Il mesure si la culture accumule assez de chaleur pour arriver à maturité.</dd>
+<dt>Jours de gel</dt><dd>Nombre de jours où la température minimale passe sous le seuil de gel de la culture, pendant une période sensible : le printemps pour la vigne, le blé et le tournesol, l’automne pour le maïs.</dd>
+<dt>Gel de dormance (vigne)</dt><dd>Le gel hivernal, de novembre à février, avec un seuil beaucoup plus bas que celui du printemps.</dd>
+<dt>Jours de forte chaleur</dt><dd>Nombre de jours où la température maximale dépasse le seuil de la culture : stress thermique en juillet-août pour le maïs, la vigne et le tournesol, échaudage d’avril à juin pour le blé.</dd>
+<dt>Précipitations</dt><dd>Cumul de pluie, en millimètres, d’avril à octobre.</dd>
+<dt>Évapotranspiration (ET0)</dt><dd>Quantité d’eau que le sol et les plantes renvoient dans l’air. L’API climatique ne la fournit pas pour les projections : elle est estimée à partir des températures avec la méthode de Hargreaves.</dd>
+<dt>Bilan hydrique</dt><dd>Précipitations moins évapotranspiration, d’avril à octobre. Plus il est négatif, plus l’eau manque.</dd>
+<dt>Verdict de viabilité</dt><dd>« Viable » si le cumul de chaleur atteint le besoin de la culture pour arriver à maturité, « insuffisant » sinon.</dd>
+</dl></section>
+
+<section class="panel" id="modeles" aria-labelledby="t-modeles"><p class="eyebrow">MODÈLES ET PÉRIODES</p><h2 id="t-modeles">D’où viennent les simulations</h2>
+<p>Un modèle climatique est une simulation numérique du climat, construite par un institut de recherche. Deux modèles ne donnent jamais exactement le même climat : l’écart entre eux est la mesure d’incertitude que l’application affiche.</p>
+{% if chiffres and chiffres.modeles %}
+<div class="table-wrap"><table><caption>Les modèles comparés</caption>
+<thead><tr><th scope="col">Modèle</th><th scope="col">Institution</th><th scope="col">Pays</th><th scope="col">Résolution native</th></tr></thead><tbody>
+{% for m in chiffres.modeles %}<tr><th scope="row"><code>{{ m.nom_complet }}</code></th><td>{{ m.institution }}</td><td>{{ m.pays }}</td><td class="num">{{ m.resolution_native_km }} km</td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}<p>Modèles comparés : {% for m in noms_modeles %}<code>{{ m }}</code>{% if not loop.last %} et {% endif %}{% endfor %}.</p>{% endif %}
+<h3>Les deux périodes</h3>
+<ul>{% for p in periodes %}<li><strong>{{ p.libelle }}</strong> ({{ p.role }}){% if p.role == 'référence' %} : la période à laquelle on compare.{% else %} : dix ans autour de 2050.{% endif %}</li>{% endfor %}</ul>
+<p>Les deux périodes sont simulées par les modèles de la même manière : on compare une simulation à une simulation, pas à des mesures. Les séries sont recalées sur des observations (ERA5-Land) par Open-Meteo, ce qui n’empêche pas certains biais, notamment sur le gel. On moyenne sur dix ans, car une année simulée isolée est une année plausible, pas une prévision.</p></section>
+
+<section class="panel" id="projection" aria-labelledby="t-projection"><p class="eyebrow">PROJECTION OU PRÉVISION</p><h2 id="t-projection">Deux notions à ne pas confondre</h2>
+<p>Une <strong>prévision</strong> dit le temps qu’il fera à une date précise : demain, dans une semaine. Une <strong>projection</strong> décrit comment le climat se comporte en moyenne si une trajectoire d’émissions de gaz à effet de serre est suivie. Elle ne dit pas ce qui se passera en 2049.</p>
+<p>Les résultats de l’application sont des projections. Ils se lisent « sous ce scénario », jamais comme ce qui arrivera. Le scénario d’émissions est unique et de niveau élevé (environ RCP 8.5) : c’est celui de l’API Open-Meteo.</p></section>
+
+<section class="panel" id="limites" aria-labelledby="t-limites"><p class="eyebrow">LIMITES</p><h2 id="t-limites">Ce que les résultats ne disent pas</h2>
+<h3>Limites scientifiques</h3>
+<ul>
+<li><strong>Un seul scénario d’émissions.</strong> Comparer deux modèles mesure leur désaccord, pas l’incertitude sur les émissions futures.</li>
+<li><strong>Le gel est sous-estimé.</strong> Les modèles adoucissent les nuits les plus froides : leurs valeurs brutes ne sont pas fiables, leur tendance est plus exploitable que leur valeur absolue. Sur Toulouse, un modèle annonçait environ 15 jours de gel par an sur 2011-2020, contre environ 31 réellement observés.</li>
+<li><strong>L’évapotranspiration est estimée</strong> à partir des températures, pas mesurée.</li>
+<li><strong>Le verdict ne repose que sur la chaleur.</strong> Il ignore le sol, l’irrigation, les variétés et l’évolution des pratiques.</li>
+<li><strong>Les seuils agronomiques sont encore en cours de contrôle.</strong> Lisez les verdicts comme une indication, pas comme une certitude.</li>
+</ul>
+<h3>Limites géographiques</h3>
+<ul>
+<li><strong>Un échantillon réduit.</strong> Les communes ont été choisies pour leurs climats contrastés, pas pour représenter la France. Il n’y a ni commune d’outre-mer ni commune corse.</li>
+<li><strong>Un point par commune.</strong> La résolution des modèles (tableau ci-dessus) est bien plus large qu’une commune : le relief, l’exposition et les microclimats ne sont pas captés.</li>
+</ul>
+<p>Pour une décision réelle, consultez les données officielles de <a href="https://www.drias-climat.fr/">DRIAS (Météo-France)</a> et un conseiller agricole.</p></section>
+
+<section class="panel" id="sources" aria-labelledby="t-sources"><p class="eyebrow">SOURCES ET LICENCES</p><h2 id="t-sources">D’où viennent les données</h2>
+<dl class="definitions">
+<dt>Climat</dt><dd><a href="https://open-meteo.com/en/docs/climate-api">API Open-Meteo Climate</a> : projections journalières issues de modèles CMIP6, descendues à environ 10 km. Licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> ; l’attribution figure aussi en pied de page.</dd>
+<dt>Communes</dt><dd><a href="https://geo.api.gouv.fr/">API Géo</a> (code INSEE et coordonnées), produite par la DINUM à partir de données de l’Insee et d’OpenStreetMap, sous licences Open Data.</dd>
+<dt>Seuils agronomiques</dt><dd>Références de la FAO, d’ARVALIS, de l’INRAE, de Terres Inovia, d’AgroParisTech, des chambres d’agriculture et de publications scientifiques. Chaque valeur renvoie à sa source dans le référentiel de l’équipe. Seuls les chiffres sont repris, aucun texte n’est reproduit.</dd>
+<dt>Indicateurs et verdicts</dt><dd>Calculés par l’équipe du projet à partir des séries climatiques et des seuils ci-dessus.</dd>
+<dt>Pour comparer</dt><dd><a href="https://www.drias-climat.fr/">DRIAS (Météo-France)</a>, la source officielle des projections françaises. Elle n’est pas utilisée dans les calculs.</dd>
+</dl></section>
+
+</div></div>
+{% endblock %}

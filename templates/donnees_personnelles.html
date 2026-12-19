@@ -1,0 +1,52 @@
+{% extends 'base.html' %}{% block title %}Données personnelles · ClimAgricole{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/legal.css') }}">{% endblock %}
+{% block content %}<a class="back" href="{{ url_for('accueil') }}">← Accueil</a><p class="eyebrow">DONNÉES PERSONNELLES</p><h1>Ce que nous gardons, pourquoi et combien de temps</h1><p class="lead">Le cœur de l’application ne traite aucune donnée personnelle. Seul le compte, facultatif, en demande. Dernière mise à jour : {{ mise_a_jour }}.</p>
+<div class="legal">
+
+<section class="panel" aria-labelledby="t-sans-compte"><h2 id="t-sans-compte">Sans compte</h2>
+<p>Vous n’avez pas besoin de compte pour utiliser l’application. Sans compte, l’application n’enregistre aucune donnée vous concernant et ne pose aucun cookie. Les projections climatiques sont les mêmes pour tout le monde.</p></section>
+
+<section class="panel" aria-labelledby="t-collecte"><h2 id="t-collecte">Avec un compte</h2>
+<div class="table-wrap"><table><caption>Données traitées, finalité et durée de conservation</caption>
+<thead><tr><th scope="col">Donnée</th><th scope="col">Pourquoi</th><th scope="col">Base légale</th><th scope="col">Durée</th></tr></thead>
+<tbody>
+<tr><th scope="row">Adresse e-mail</th><td>Identifier votre compte</td><td>Exécution du contrat (conditions acceptées à l’inscription)</td><td>Jusqu’à la suppression du compte</td></tr>
+<tr><th scope="row">Mot de passe</th><td>Vous authentifier. Seule une empreinte est gardée (bcrypt), jamais le mot de passe lui-même.</td><td>Exécution du contrat</td><td>Jusqu’à la suppression du compte</td></tr>
+<tr><th scope="row">Favoris (une commune et une culture)</th><td>Retrouver vos analyses</td><td>Exécution du contrat</td><td>Jusqu’à ce que vous les retiriez, ou jusqu’à la suppression du compte</td></tr>
+<tr><th scope="row">Date de création et date de dernière visite</th><td>Repérer les comptes inactifs</td><td>Intérêt légitime</td><td>Jusqu’à la suppression du compte, 24 mois d’inactivité au plus</td></tr>
+<tr><th scope="row">Identifiant de session</th><td>Maintenir votre connexion</td><td>Intérêt légitime. Cookie strictement nécessaire.</td><td>30 jours après la connexion, ou jusqu’à la déconnexion</td></tr>
+<tr><th scope="row">Empreinte de votre adresse réseau</th><td>Limiter à 10 le nombre de tentatives de connexion par fenêtre de 15 minutes. Votre adresse IP n’est jamais enregistrée, seulement une empreinte calculée avec un secret.</td><td>Intérêt légitime (sécurité)</td><td>15 minutes</td></tr>
+<tr><th scope="row">Adresse IP dans les journaux de l’hébergeur</th><td>Sécurité et diagnostic technique. Ces journaux sont tenus par alwaysdata, pas par l’application.</td><td>Intérêt légitime</td><td>{% if journaux_jours %}{{ journaux_jours }} jours{% else %}Réglage par défaut de l’hébergeur : tant que le compte d’hébergement existe{% endif %}</td></tr>
+</tbody></table></div>
+<p>Le compte est facultatif. Nous ne demandons ni nom, ni prénom, ni adresse postale, ni téléphone, et l’application n’utilise jamais votre position.</p></section>
+
+<section class="panel" aria-labelledby="t-cookie"><h2 id="t-cookie">Cookie</h2>
+<p>À l’ouverture du formulaire de connexion ou d’inscription, puis à la connexion, l’application pose un cookie signé. Il est protégé (HttpOnly, SameSite=Lax, et Secure sur le site en ligne). Il contient l’identifiant de session et un jeton contre les attaques par formulaire détourné (CSRF). Il ne contient jamais votre e-mail ni votre mot de passe.</p>
+<p>Avant la connexion, c’est un cookie de navigation qui disparaît à la fermeture du navigateur. Après la connexion, il dure 30 jours. Ces cookies sont strictement nécessaires au service que vous demandez : ils ne demandent pas de consentement, donc pas de bandeau. Aucun cookie de mesure d’audience ni de publicité n’est posé.</p></section>
+
+<section class="panel" aria-labelledby="t-droits"><h2 id="t-droits">Vos droits</h2>
+<div class="table-wrap"><table><caption>Comment exercer vos droits</caption>
+<thead><tr><th scope="col">Droit</th><th scope="col">Comment</th></tr></thead>
+<tbody>
+<tr><th scope="row">Accès</th><td>La page <a href="{{ url_for('compte') }}">Mon espace</a> affiche votre e-mail, la date de création, la date de dernière visite et vos favoris.</td></tr>
+<tr><th scope="row">Rectification</th><td>Vous modifiez votre e-mail depuis la même page, après avoir saisi votre mot de passe.</td></tr>
+<tr><th scope="row">Effacement</th><td>Le bouton « Supprimer mon compte » agit immédiatement. Vos sessions et vos favoris sont supprimés avec le compte.</td></tr>
+<tr><th scope="row">Portabilité</th><td>L’export JSON de la page Mon espace contient votre e-mail, vos dates et vos favoris, sans l’empreinte du mot de passe.</td></tr>
+<tr><th scope="row">Limitation</th><td>Sur demande à l’adresse de contact. Le compte est gelé le temps de traiter votre contestation. La procédure est manuelle.</td></tr>
+<tr><th scope="row">Opposition</th><td>Aucun cookie de suivi n’est posé : il n’y a rien à refuser.</td></tr>
+</tbody></table></div>
+{% if contact %}<p>Pour toute demande qui ne passe pas par l’interface, par exemple si vous ne pouvez plus vous connecter : <a href="mailto:{{ contact }}">{{ contact }}</a>. Nous répondons dans un délai d’un mois.</p>
+{% else %}<p class="alerte" role="status">L’adresse de contact pour exercer vos droits est en cours de validation par l’équipe.</p>{% endif %}
+<p>Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la <a href="https://www.cnil.fr/">CNIL</a>.</p></section>
+
+<section class="panel" aria-labelledby="t-purge"><h2 id="t-purge">Suppression automatique</h2>
+<p>Une session expirée ne permet plus de se connecter. Les sessions expirées et les compteurs de tentatives de connexion expirés sont supprimés de la base par une purge planifiée.</p>
+<p>Pour les comptes inactifs, la durée maximale prévue est de 24 mois sans connexion. La suppression automatique n’est pas en place : elle suppose un e-mail d’avertissement qui n’existe pas encore. Aucun compte n’est donc supprimé sans votre action.</p></section>
+
+<section class="panel" aria-labelledby="t-favoris"><h2 id="t-favoris">Favoris et historique</h2>
+<p>Un favori est une commune et une culture que vous enregistrez avec le bouton « Ajouter aux favoris », uniquement si vous avez un compte. Vous les retrouvez et les retirez depuis la page Mon espace. Ils sont inclus dans l’export et supprimés avec le compte. Il n’y a pas d’historique d’analyses.</p></section>
+
+<section class="panel" aria-labelledby="t-resp"><h2 id="t-resp">Responsable du traitement</h2>
+<p>Dans ce cadre pédagogique, c’est l’Université Paris-Est Créteil (UPEC). L’équipe projet en est le contact. L’éditeur et l’hébergeur sont indiqués dans les <a href="{{ url_for('legal.mentions') }}">mentions légales</a>.</p></section>
+
+</div>{% endblock %}

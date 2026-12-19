@@ -444,6 +444,15 @@ def _appeler_openmeteo(latitude, longitude, start_date, end_date, id_modele, *, 
         lock.__exit__(None, None, None)
 
 
+def lire_serie(latitude, longitude, horizon, modele, **options):
+    """Série journalière validée en mémoire, avec le cache du client existant."""
+    from referentiel import HORIZONS
+    if horizon not in HORIZONS or modele not in MODELES_CONTRAT:
+        raise ValueError('Horizon ou modèle hors contrat')
+    debut, fin = HORIZONS[horizon]
+    return _appeler_openmeteo(latitude, longitude, debut, fin, modele, **options)
+
+
 def _verifier_destination(chemin: Path, ecraser: bool) -> None:
     """Protège les jeux de test et les fichiers existants avant tout appel réseau."""
     resolu = chemin.resolve()

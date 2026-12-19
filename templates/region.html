@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}Analyse régionale · ClimAgricole{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='css/region.css') }}">{% endblock %}
+{% block main_class %}region-shell{% endblock %}
+{% macro intervalle(v,unite,signe=false) %}{% if v is not none %}{{ v[0]|eval_nombre(signe) }}{% if v[0]!=v[1] %} à {{ v[1]|eval_nombre(signe) }}{% endif %} {{ unite }}{% else %}Non calculable{% endif %}{% endmacro %}
+{% macro badge(etat,texte) %}<span class="reg-badge reg-{{ etat }}">{{ texte }}</span>{% endmacro %}
+{% macro barre(comptes,n) %}
+<div class="reg-bar" role="img" aria-label="{% for e in d.etats %}{{ d.etiquettes[e] }} : {{ comptes[e] }}/{{ n }}{% if not loop.last %}, {% endif %}{% endfor %}">
+{% for e in d.etats if comptes[e] %}<span class="reg-segment reg-{{ e }}" style="flex:{{ comptes[e] }}" title="{{ d.etiquettes[e] }} : {{ comptes[e] }}/{{ n }}"></span>{% endfor %}
+</div>
+{% endmacro %}
+{% block content %}
+<div id="region-dashboard">
+  <div class="reg-intro"><div><p class="eyebrow">ANALYSE AGROCLIMATIQUE</p><h1>Les cultures <span>par région.</span></h1><p>Comparez les conditions climatiques simulées de plusieurs cultures à l'échelle des communes de référence.</p></div><a class="reg-link" href="{{ url_for('explorer.page') }}">⌖ Explorer la carte →</a></div>
+  {% if erreur %}<div class="reg-panel reg-error" role="alert"><h2>{{ erreur }}</h2><a class="reg-link" href="{{ url_for('region.page') }}">Réessayer →</a></div>{% else %}
+  <form class="reg-panel reg-filters" method="get" action="{{ url_for('region.page') }}">
+    <div><label for="reg-region">Région</label><select id="reg-region" name="region">{% for r in d.regions %}<option value="{{ r.id_region }}" {% if r.id_region==d.region.id_region %}selected{% endif %}>{{ r.nom_region }} · {{ r.nb_communes }} commune{% if r.nb_communes!=1 %}s{% endif %}</option>{% endfor %}</select></div>
+    <div><label for="reg-horizon">Horizon étudié</label><select id="reg-horizon" name="horizon">{% for h,l in d.horizons.items() %}<option value="{{ h }}" {% if h==d.horizon %}selected{% endif %}>{{ l }}{% if loop.first %} · Référence{% else %} · Projection{% endif %}</option>{% endfor %}</select></div>
+    <div><label for="reg-culture">Culture détaillée</label><select id="reg-culture" name="culture">{% for c in d.cultures %}<option value="{{ c.id_culture }}" {% if c.id_culture==d.culture %}selected{% endif %}>{{ c.nom }}</option>{% endfor %}</select></div>
+    <button class="reg-primary" type="submit">Comparer →</button>
+  </form>
+  <div class="reg-notice"><strong>Un échantillon de communes, pas un diagnostic régional exhaustif.</strong> Le seuil de maturité thermique est un critère partiel de faisabilité. Les projections ne sont pas des prévisions ; aucune note globale de viabilité n'est calculée.</div>
+  <div class="reg-titleline"><div><p class="eyebrow">{{ d.horizons[d.horizon] }}</p><h2>{{ d.region.nom_region }}</h2></div><span class="reg-caption">Source : faits existants en base · aucune requête Open-Meteo</span></div>
+  <div class="reg-kpis">
+    <article><span>Communes de référence</span><strong>{{ d.n }}</strong><small>Échantillon de la région</small></article>
+    <article><span>Cultures comparées</span><strong>{{ d.cultures|length }}</strong><small>Cultures validées par DATA</small></article>
+    <article><span>Comparaisons GDD calculables</span><strong>{{ d.couvertures }} / {{ d.total }}</strong><small>Couples commune / culture avec verdict</small></article>
+    <article><span>Modèles climatiques</span><strong>2</strong><small>MRI et CMCC</small></article>
+  </div>
+  {% if d.couvertures<d.total %}<div class="reg-alert" role="status">Une partie des résultats GDD est non calculable. Les communes concernées restent dans le dénominateur ; aucune valeur n'est inventée.</div>{% endif %}
+  <div class="reg-section-head"><div><h2>Maturité thermique par culture</h2><p>Nombre de communes atteignant le seuil GDD selon les deux modèles.</p></div><div class="reg-legend">{% for e in d.etats %}<span><i class="reg-segment reg-{{ e }}"></i>{{ d.etiquettes[e] }}</span>{% endfor %}</div></div>
+  <div class="reg-cultures">
+    {% for s in d.syntheses %}
+    <article class="reg-panel reg-culture{% if s.culture.id_culture==d.culture %} reg-selected{% endif %}">
+      <div class="reg-card-top"><div><h3>{{ s.culture.nom }}</h3><span class="reg-caption">Seuil GDD : {{ s.culture.gdd_maturite_cj|eval_nombre }} °C·j</span></div>
+      {% if s.statut=='atteint' %}{{ badge('atteint','Toutes atteignent') }}{% elif s.statut=='insuffisant' %}{{ badge('insuffisant','Aucune n’atteint') }}{% elif s.statut=='mixte' %}{{ badge('divergent','Résultats contrastés') }}{% elif s.statut=='partiel' %}{{ badge('divergent','Couverture partielle') }}{% else %}{{ badge('inconnu','Non calculable') }}{% endif %}</div>
+      <div class="reg-main-number">{{ s.compte.atteint }}<small> / {{ d.n }}</small></div><span class="reg-caption">Communes avec seuil atteint dans les deux modèles</span>
+      {{ barre(s.compte,d.n) }}
+      <dl class="reg-counts">{% for e in d.etats %}<div><dt>{{ d.etiquettes[e] }}</dt><dd>{{ s.compte[e] }}</dd></div>{% endfor %}</dl>
+      <div class="reg-compare">{% for h,libelle in d.horizons.items() %}<div><span>{{ libelle }}</span><strong>{{ s.comptes[h].atteint }} / {{ d.n }} atteintes</strong>{{ barre(s.comptes[h],d.n) }}</div>{% endfor %}</div>
+      <a class="reg-card-link" href="{{ url_for('region.page',region=d.region.id_region,horizon=d.horizon,culture=s.culture.id_culture) }}#reg-indicateurs">Voir les indicateurs →</a>
+    </article>
+    {% endfor %}
+  </div>
+  <section class="reg-panel reg-matrix"><div class="reg-section-head"><div><h2>Comparaison des communes</h2><p>Fourchette GDD locale et verdict thermique · {{ d.horizons[d.horizon] }}</p></div></div>
+    <div class="reg-scroll"><table><thead><tr><th scope="col">Commune</th>{% for c in d.cultures %}<th scope="col">{{ c.nom }}</th>{% endfor %}</tr></thead><tbody>
+    {% for r in d.matrice %}<tr><th scope="row">{{ r.commune.nom }}<small>{{ r.commune.id_commune }}</small></th>{% for cell in r.cellules %}{% set p=cell.periode %}<td><a class="reg-cell" href="{{ url_for('selection',commune=r.commune.id_commune,culture=cell.culture.id_culture) }}" aria-label="Évaluer {{ cell.culture.nom }} à {{ r.commune.nom }}">{{ badge(p.verdict,d.etiquettes[p.verdict]) }}<strong>{{ intervalle(p.fourchette,'°C·j') }}</strong><small>{{ p.couverture }}/2 modèles · Évaluer →</small></a></td>{% endfor %}</tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <section id="reg-indicateurs" class="reg-panel"><div class="reg-section-head"><div><p class="eyebrow">INDICATEURS DE LA CULTURE</p><h2>{{ d.culture_nom }} · {{ d.region.nom_region }}</h2><p>Étendues min–max des communes disposant des deux modèles. Les écarts spatiaux et climatiques sont combinés, pas un intervalle de confiance.</p></div></div>
+    <div class="reg-scroll"><table><thead><tr><th scope="col">Indicateur et fenêtre</th>{% for h,l in d.horizons.items() %}<th scope="col">{{ l }}</th>{% endfor %}<th scope="col">Évolution appariée</th></tr></thead><tbody>
+      {% for i in d.indicateurs %}<tr><th scope="row">{{ i.nom }}<small>{{ i.fenetre or '' }}</small></th>
+      {% for h,l in d.horizons.items() %}{% set p=i.periodes[h] %}<td><strong>{{ intervalle(p.etendue,i.unite) }}</strong><small>{{ p.couverture }}/{{ d.n }} communes complètes{% if p.partiels %} · {{ p.partiels }} partielle(s){% endif %}</small>{% if p.annees_differentes %}<small>{{ p.annees_differentes }} commune(s) : nombre d'années différent entre modèles</small>{% endif %}{% if p.etendue is not none %}<small>MRI : {{ intervalle(p.modeles[0],i.unite) }}</small><small>CMCC : {{ intervalle(p.modeles[1],i.unite) }}</small>{% endif %}</td>{% endfor %}
+      <td><strong>{{ intervalle(i.evolution,i.unite,true) }}</strong><small>{{ i.apparies }}/{{ d.n }} communes comparables</small>{% if i.annees_differentes %}<small>{{ i.annees_differentes }} commune(s) : nombre d'années différent entre horizons</small>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+    <p class="reg-caption reg-note">Évolution = projection − référence pour le même modèle et la même commune, sur les résultats disponibles aux deux horizons. Aucun seuil de viabilité n'est appliqué aux jours de gel, au stress thermique ou au bilan hydrique.</p>
+  </section>
+  <section class="reg-panel reg-local"><div class="reg-section-head"><div><h2>Détail local · {{ d.culture_nom }}</h2><p>{{ d.horizons[d.horizon] }} · consulter les valeurs par modèle et leur nombre d'années.</p></div></div>
+    {% for r in d.local %}<details><summary>{{ r.commune.nom }} <span>{{ r.commune.id_commune }}</span></summary><div class="reg-scroll"><table><thead><tr><th scope="col">Indicateur</th><th scope="col">MRI</th><th scope="col">CMCC</th><th scope="col">Fourchette</th></tr></thead><tbody>{% for i in r.indicateurs %}<tr><th scope="row">{{ i.nom }}</th>{% for m in i.periode.modeles %}<td>{% if m.valeur is not none %}{{ m.valeur|eval_nombre }} {{ i.unite }}<small>{{ m.annees }} an(s) / campagne(s)</small>{% else %}Non calculable{% endif %}</td>{% endfor %}<td>{{ intervalle(i.periode.fourchette,i.unite) }}</td></tr>{% endfor %}</tbody></table></div><a class="reg-card-link" href="{{ url_for('selection',commune=r.commune.id_commune,culture=d.culture) }}">Ouvrir l'évaluation locale →</a></details>{% endfor %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

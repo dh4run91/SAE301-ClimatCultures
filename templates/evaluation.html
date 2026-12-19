@@ -1,6 +1,100 @@
-{% extends 'base.html' %}{% block title %}Résultats · ClimAgricole{% endblock %}{% block content %}
-<a class="back" href="{{ url_for('selection',commune=ville.id_commune,culture=culture.id_culture) }}">← Modifier la sélection</a><p class="eyebrow">ÉTAPE 02 / 02 · RÉSULTATS</p><h1>{{ culture.nom }} à {{ ville.nom }}</h1><p class="lead">{{ ville.nom_region }} · INSEE {{ ville.id_commune }} · Moyennes annuelles sur les fenêtres agricoles.</p>
-{% if donnees_partielles %}<section class="panel" role="status"><strong>Données climatiques partiellement disponibles.</strong> Certains indicateurs peuvent être non calculables. Les valeurs manquantes ne sont pas remplacées par zéro.</section>{% endif %}
-<section class="panel"><p class="eyebrow">MATURITÉ THERMIQUE</p><h2>Seuil GDD : {{ culture.gdd_maturite_cj if culture.gdd_maturite_cj is not none else 'Non défini' }}</h2>{% for h,v in verdicts.items() %}<p><strong>{{ groupes.gdd.periodes[h].libelle }} :</strong> {{ v }}</p>{% endfor %}<p class="muted">Ce verdict concerne uniquement la maturité thermique, pas la viabilité agricole globale.</p></section>
-<h2 class="section-title">Indicateurs agroclimatiques</h2><div class="cards results">{% for code,g in groupes.items() %}<article class="panel"><h3>{{ g.nom }}</h3>{% for h,p in g.periodes.items() %}<div class="period"><small>{{ p.libelle }}</small><strong>{% if p.fourchette is not none %}{{ p.fourchette[0] }} – {{ p.fourchette[1] }} {{ g.unite }}{% else %}Fourchette indisponible{% endif %}</strong>{% for m in p.modeles %}<div class="model"><span>{{ m.nom }}</span><span>{% if m.valeur is not none %}{{ m.valeur }} {{ g.unite }} · {{ m.annees }} an(s){% else %}Non calculable{% endif %}</span></div>{% endfor %}</div>{% endfor %}<div class="chart-wrap"><canvas class="indicator-chart" data-periods='{{ g.periodes|tojson }}' aria-label="Graphique {{ g.nom }}" role="img"></canvas></div></article>{% endfor %}</div><p class="muted">Une fourchette nécessite deux résultats calculables. Les données manquantes et les fenêtres à cheval sur deux années non gérées par DATA ne sont pas remplacées par zéro. Les modèles représentent des projections, pas des prévisions.</p>
-{% endblock %}{% block scripts %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js" defer></script><script src="{{ url_for('static',filename='js/evaluation.js') }}" defer></script>{% endblock %}
+{% extends 'base.html' %}
+{% block title %}{{ culture.nom }} à {{ ville.nom }} · ClimAgricole{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='css/evaluation.css') }}"><link rel="stylesheet" href="{{ url_for('static',filename='css/favoris.css') }}">{% endblock %}
+{% block main_class %}evaluation-shell{% endblock %}
+{% macro etat(p, thermique=false) %}
+  {% if thermique and p.verdict == 'divergent' %}<span class="eval-state eval-warning">↔ Modèles divergents</span>
+  {% elif thermique and p.verdict == 'atteint' %}<span class="eval-state eval-success">✓ Seuil atteint</span>
+  {% elif thermique and p.verdict == 'insuffisant' %}<span class="eval-state eval-danger">− Seuil non atteint</span>
+  {% elif thermique and p.verdict == 'inconnu' and p.couverture == 2 %}<span class="eval-state">Seuil non défini</span>
+  {% elif p.couverture == 2 %}<span class="eval-state eval-complete">2 modèles</span>
+  {% elif p.couverture == 1 %}<span class="eval-state eval-warning">1 modèle calculable</span>
+  {% else %}<span class="eval-state">Non calculable</span>{% endif %}
+{% endmacro %}
+{% macro graphique(g,p) %}
+  {% if g.axe and p.couverture %}
+  <div class="eval-graph" aria-hidden="true">
+    <div class="eval-axis-track">
+      {% if g.seuil_position is not none %}
+      <div class="eval-threshold" style="--at:{{ g.seuil_position }}%"><span>Seuil</span></div>
+      {% endif %}
+      {% if p.fourchette is not none %}<div class="eval-interval{% if p.verdict == 'divergent' %} eval-interval-warning{% endif %}" style="--from:{{ p.debut }}%;--width:{{ p.largeur }}%"></div>{% endif %}
+      {% for m in p.modeles %}{% if m.position is not none %}
+      <div class="eval-dot eval-dot-{{ loop.index0 }}{% if p.superposes %} eval-dot-split{% endif %}" style="--at:{{ m.position }}%"></div>
+      {% endif %}{% endfor %}
+    </div>
+    <div class="eval-axis-labels"><span>{{ g.axe[0]|eval_nombre }}</span><span>{{ g.axe[1]|eval_nombre }} {{ g.unite }}</span></div>
+  </div>
+  {% else %}<div class="eval-graph-empty">Aucune valeur à représenter</div>{% endif %}
+{% endmacro %}
+{% macro periode(g,p,thermique=false) %}
+<div class="eval-period{% if thermique and p.verdict == 'divergent' %} eval-period-warning{% endif %}" {% if thermique %}data-verdict="{{ p.verdict }}"{% endif %}>
+  <div class="eval-period-heading"><div><span class="eval-caption">{{ p.nature }}</span><h3>{{ p.libelle }}</h3></div>{{ etat(p,thermique) }}</div>
+  {% if p.fourchette is not none %}
+    <div class="eval-range" data-range="true">{{ p.fourchette[0]|eval_nombre }} <span>–</span> {{ p.fourchette[1]|eval_nombre }} <small>{{ g.unite }}</small></div>
+    <div class="eval-caption">Écart entre modèles : <strong>{{ p.ecart|eval_nombre }} {{ g.unite }}</strong></div>
+  {% else %}
+    <div class="eval-range eval-range-empty">Fourchette indisponible</div>
+    <div class="eval-caption">Deux résultats nécessaires pour une comparaison.</div>
+  {% endif %}
+  {{ graphique(g,p) }}
+  <div class="eval-models">
+    {% for m in p.modeles %}
+    <div class="eval-model" data-model="{{ m.nom }}" data-value="{{ m.valeur if m.valeur is not none else '' }}">
+      <span class="eval-model-name"><i class="eval-key eval-key-{{ loop.index0 }}"></i>{{ m.court }}</span>
+      <div>{% if m.valeur is not none %}<strong>{{ m.valeur|eval_nombre }} {{ g.unite }}</strong><small>{{ m.annees }} {{ 'campagne' if g.fenetre and 'interannuelle' in g.fenetre else 'an' }}{% if m.annees != 1 %}s{% endif %}{% if thermique and m.seuil_atteint is not none %} · <span class="{{ 'eval-green' if m.seuil_atteint else 'eval-red' }}">{{ 'Seuil atteint' if m.seuil_atteint else 'Sous le seuil' }}</span>{% endif %}</small>{% else %}<strong class="eval-caption">Non calculable</strong>{% endif %}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if thermique and p.verdict == 'divergent' %}<p class="eval-verdict-note">Le seuil se trouve dans la fourchette : un modèle l'atteint, l'autre non.</p>{% elif thermique and p.seuil_dans_fourchette and p.verdict == 'atteint' %}<p class="eval-caption">Le seuil coïncide avec la borne basse : les deux modèles l'atteignent.</p>{% endif %}
+  {% if p.couverture_differente %}<p class="eval-caption">Les deux moyennes portent sur un nombre d'années différent.</p>{% endif %}
+</div>
+{% endmacro %}
+{% macro evolution(g) %}
+<div class="eval-evolution"><div><strong>Évolution entre horizons</strong><small>Projection − référence, même modèle</small></div>
+{% for m in g.evolutions %}<div class="eval-delta"><span><i class="eval-key eval-key-{{ loop.index0 }}"></i>{{ m.court }}</span><strong>{% if m.valeur is not none %}{{ m.valeur|eval_nombre(true) }} {{ g.unite }}{% else %}Non calculable{% endif %}</strong>{% if m.couverture_differente %}<small>Couverture différente</small>{% endif %}</div>{% endfor %}
+</div>
+{% endmacro %}
+{% block content %}
+<div id="evaluation-resultats">
+  <a class="eval-back" href="{{ url_for('selection',commune=ville.id_commune,culture=culture.id_culture) }}">← Modifier la sélection</a>
+  <div class="eval-intro"><div><p class="eyebrow">ÉVALUATION DE CULTURE</p><h1>{{ culture.nom }} <span>à {{ ville.nom }}</span></h1><p class="eval-subtitle">{{ ville.nom_region }} · INSEE {{ ville.id_commune }} · Moyennes sur les fenêtres agricoles</p></div><a class="eval-link" href="{{ url_for('climat.page',commune=ville.id_commune) }}">Voir les données climatiques →</a></div>
+  <div class="eval-favori" data-favori-zone>
+    {% if g.compte %}
+      {% if favori is not none %}
+      <form method="post" action="{{ url_for('retirer_favori' if favori else 'ajouter_favori') }}" data-favori-form data-ajouter="{{ url_for('ajouter_favori') }}" data-retirer="{{ url_for('retirer_favori') }}"><input type="hidden" name="csrf_token" value="{{ csrf_favori }}"><input type="hidden" name="commune" value="{{ ville.id_commune }}"><input type="hidden" name="culture" value="{{ culture.id_culture }}"><button class="button" type="submit">{{ '★ Dans vos favoris · Retirer' if favori else '☆ Ajouter aux favoris' }}</button></form>
+      <a class="eval-link" href="{{ url_for('compte', _anchor='favoris') }}" data-favori-lien{% if not favori %} hidden{% endif %}>Voir mes favoris →</a>
+      <span class="eval-caption" role="status" data-favori-message></span>
+      {% endif %}
+    {% else %}
+      <p class="eval-caption"><a href="{{ url_for('connexion') }}">Connectez-vous</a> pour enregistrer cette analyse dans vos favoris.</p>
+    {% endif %}
+  </div>
+  <div class="eval-disclaimer"><strong>Des projections, pas des prévisions.</strong> Les deux modèles simulent des climats possibles. Leur fourchette n'est ni un intervalle de confiance ni un verdict global de viabilité agricole.</div>
+  {% if donnees_partielles %}<div class="eval-alert" role="status"><strong>Données climatiques partiellement disponibles.</strong> Certains indicateurs peuvent être non calculables. Les valeurs manquantes ne sont pas remplacées par zéro.</div>{% endif %}
+  {% if groupes.gdd is defined %}
+  {% set g=groupes.gdd %}
+  <section class="eval-card eval-feature" aria-labelledby="eval-gdd">
+    <div class="eval-section-head"><div><p class="eyebrow">MATURITÉ THERMIQUE</p><h2 id="eval-gdd">{{ g.nom }}</h2><p>{{ g.description }}</p>{% if g.fenetre %}<span class="eval-caption">Fenêtre : {{ g.fenetre }}</span>{% endif %}</div>
+      <div class="eval-threshold-box"><span class="eval-caption">Seuil de maturité</span><strong>{% if g.seuil is not none %}{{ g.seuil|eval_nombre }} <small>{{ g.unite }}</small>{% else %}Non défini{% endif %}</strong></div>
+    </div>
+    <div class="eval-period-grid">{% for p in g.periodes.values() %}{{ periode(g,p,true) }}{% endfor %}</div>
+    {{ evolution(g) }}
+    <p class="eval-footnote">Le seuil GDD ne renseigne que la maturité thermique. Les autres contraintes climatiques doivent être lues séparément.</p>
+  </section>
+  {% endif %}
+  <div class="eval-other-head"><div><h2>Autres indicateurs agroclimatiques</h2><p>Fourchettes sur une échelle commune aux deux horizons, propre à chaque indicateur.</p></div><div class="eval-legend"><span><i class="eval-key eval-key-0"></i> MRI_AGCM3_2_S</span><span><i class="eval-key eval-key-1"></i> CMCC_CM2_VHR4</span></div></div>
+  {% if groupes|length == 0 %}<section class="eval-card">Aucun indicateur disponible pour cette analyse.</section>{% endif %}
+  <div class="eval-indicator-grid">
+    {% for code,g in groupes.items() if code != 'gdd' %}
+    <article class="eval-card eval-indicator">
+      <div class="eval-indicator-head"><h3>{{ g.nom }}</h3>{% if g.fenetre %}<span class="eval-caption">{{ g.fenetre }}</span>{% endif %}<p>{{ g.description }}</p></div>
+      <div class="eval-period-grid">{% for p in g.periodes.values() %}{{ periode(g,p) }}{% endfor %}</div>
+      {{ evolution(g) }}
+    </article>
+    {% endfor %}
+  </div>
+  <details class="eval-card eval-method"><summary>Comment lire les fourchettes et la couverture ?</summary><p>Chaque intervalle relie le minimum et le maximum des deux résultats calculables. Les marqueurs ronds et carrés identifient les modèles. Les deux horizons utilisent la même échelle dans un indicateur. Un seul modèle disponible est affiché comme un point, jamais comme une fourchette.</p><p>Les valeurs sont les moyennes des années ou campagnes disponibles, dont le nombre est affiché pour chaque modèle. Les évolutions sont calculées modèle par modèle. Une valeur manquante reste non calculable et un zéro réel reste zéro. Les seuils de gel et de stress servent au calcul des jours critiques, pas à un verdict sur leur nombre annuel.</p><p>Source : Open-Meteo Climate API, calculs du pôle DATA et faits du projet. Les périodes 2011–2020 et 2041–2050 sont des simulations.</p></details>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='js/favoris.js') }}" defer></script>{% endblock %}
