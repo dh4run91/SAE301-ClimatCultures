@@ -1,8 +1,8 @@
 from pathlib import Path
 from dotenv import load_dotenv
-from flask import Flask, render_template, request, redirect, url_for
+from flask import Flask, g, render_template, request, redirect, url_for
 import faits
-from dev import database, analyse, client_openmeteo
+from dev import database, analyse, client_openmeteo, favoris
 import logging
 import os
 import re
@@ -71,7 +71,13 @@ def evaluation():
         mesures = client_openmeteo.Mesures()
         lignes = analyse.analyser(ville,culture, mesures=mesures)
         groupes, verdicts = presentation(lignes,culture['gdd_maturite_cj'],cid)
-        return render_template('evaluation.html', ville=ville, culture=culture, groupes=groupes, verdicts=verdicts, donnees_partielles=bool(mesures.valeurs_manquantes))
+        favori = None
+        if g.compte:
+            try:
+                favori = favoris.existe(g.compte['id_compte'], code, cid)
+            except Exception:
+                app.logger.warning('Lecture des favoris impossible')
+        return render_template('evaluation.html', ville=ville, culture=culture, groupes=groupes, verdicts=verdicts, donnees_partielles=bool(mesures.valeurs_manquantes), favori=favori)
     except client_openmeteo.ErreurClimat as exc:
         app.logger.warning('Analyse climatique: %s', exc.code)
         page, statut = erreur(exc.message, exc.status)

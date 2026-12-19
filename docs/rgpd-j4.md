@@ -12,7 +12,7 @@ Cette note suit les 11 cases de l'issue et le dossier `docs/CONCEPTION-RGPD.md` 
 | Vérifier la possibilité d'utiliser l'application sans compte | Vérifié | `test_aucun_cookie_sans_compte` : aucune page publique ne pose de cookie ; aucune ligne `Session_Visiteur` sans compte |
 | Vérifier l'export des données personnelles | Existant, testé | `/compte/export` (`test_export_prive` dans `test/test_auth.py`). À essayer en ligne avec un compte jetable. |
 | Vérifier la modification et la suppression du compte | Existant, testé | `test_modification_champs_et_proprietaire`, `test_suppression_protegee`, `test_reauthentification_obligatoire`. À essayer en ligne avec un compte jetable. |
-| Inclure les favoris et l'historique | Partiel, assumé | Les favoris sont dans l'export et partent en cascade avec le compte. L'interface (#140) et l'historique (#143) n'existent pas : c'est écrit sur la page, sans les présenter comme réalisés. À reprendre quand #140 sera fait. |
+| Inclure les favoris et l'historique | Favoris fait, historique non | Les favoris sont dans l'export, visibles dans Mon espace, retirables et supprimés en cascade avec le compte (issue #140, `docs/favoris-j4.md`). L'historique (#143) n'existe pas : la page le dit. |
 | Mettre en place la purge des sessions expirées | Script prêt, tâche à créer | `purge_rgpd.py`, testé avec une connexion simulée. La tâche planifiée sur AlwaysData est à créer (procédure plus bas). |
 | Appliquer les durées de conservation | Partiel, assumé | Sessions 30 jours (`comptes.ouvrir`), limite de tentatives 15 minutes (`comptes.limiter`). Comptes inactifs 24 mois : le script les compte sans les supprimer, car l'e-mail d'avertissement n'existe pas. |
 | Vérifier la configuration des cookies en production | Vérifié dans le code, à contrôler en ligne | `app.py` : HttpOnly, SameSite=Lax, Secure par défaut (désactivé seulement avec `SESSION_COOKIE_SECURE=0`), 30 jours. Testé. |
@@ -40,7 +40,7 @@ Pour tester une première fois, en SSH dans le dossier du site : `venv/bin/pytho
 ## Écarts assumés
 
 - La suppression des comptes inactifs n'est pas automatique : elle suppose un e-mail d'avertissement non réalisé. La page le dit.
-- Les favoris et l'historique ne sont pas disponibles dans l'interface.
+- L'historique d'analyses n'est pas disponible (#143).
 - La limitation du traitement reste une procédure manuelle, sur demande au contact.
 - `docs/CONCEPTION-RGPD.md`, sections 8 et 9, dit encore que les deux pages ne sont pas réalisées. À mettre à jour avec le pôle DATA une fois la livraison faite.
 

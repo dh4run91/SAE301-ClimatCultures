@@ -37,11 +37,13 @@ SUITES = [
     ('DEV', 'parcours de bout en bout', unittest_('test_parcours.py')),
     ('API', 'client, cache, pannes, incohérences', unittest_('test_api*.py')),
     ('AUTH', 'authentification', unittest_('test_auth.py')),
+    ('AUTH', 'favoris', unittest_('test_favoris.py')),
     ('AUTH', 'requêtes SQL des comptes', unittest_('test_comptes_sql.py')),
     ('RGPD', 'pages légales, cookies, purge', unittest_('test_rgpd.py')),
 ]
 JS = [('DEV', 'explorer (JavaScript)', 'test/test_explorer_frontend.js'),
-      ('DEV', 'données climatiques (JavaScript)', 'test/test_climat_frontend.js')]
+      ('DEV', 'données climatiques (JavaScript)', 'test/test_climat_frontend.js'),
+      ('AUTH', 'favoris (JavaScript)', 'test/test_favoris_frontend.js')]
 
 
 def compter(sortie):

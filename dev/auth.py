@@ -3,8 +3,10 @@ import hashlib
 import hmac
 import secrets
 import json
-from flask import g, session, request, render_template, redirect, url_for, Response
-from dev import comptes
+import re
+from flask import g, session, request, render_template, redirect, url_for, Response, jsonify
+import faits
+from dev import comptes, database, favoris
 
 
 def installer(app):
@@ -30,6 +32,11 @@ def installer(app):
         attendu = session.get('csrf', '')
         fourni = request.form.get('csrf_token', '')
         return bool(attendu and fourni.isascii() and len(fourni) <= 128 and hmac.compare_digest(attendu, fourni))
+
+    @app.context_processor
+    def jeton_des_formulaires_de_compte():
+        """Jeton CSRF des boutons de favoris ; un visiteur sans compte ne reçoit aucun cookie."""
+        return {'csrf_favori': token() if g.get('compte') else None}
 
     def erreur(message, statut):
         return render_template('erreur_compte.html', message=message), statut
@@ -92,13 +99,24 @@ def installer(app):
     def inscription():
         return formulaire('inscription')
 
+    def liste_favoris():
+        try:
+            return favoris.lister(g.compte['id_compte'])
+        except Exception:
+            app.logger.warning('Lecture des favoris impossible')
+            return None
+
+    def page_compte(message=None, statut=200):
+        return render_template('compte.html', compte=g.compte, csrf_token=token(), erreur=message,
+                               favoris=liste_favoris()), statut
+
     @app.get('/compte')
     def compte():
         if g.auth_indisponible or not app.secret_key:
             return erreur('L’espace personnel est momentanément indisponible.', 503)
         if not g.compte:
             return redirect(url_for('connexion'))
-        return render_template('compte.html', compte=g.compte, csrf_token=token())
+        return page_compte()
 
     @app.post('/deconnexion')
     def deconnexion():
@@ -111,9 +129,6 @@ def installer(app):
             return erreur('Déconnexion momentanément impossible. Réessayez.', 503)
         session.clear()
         return redirect(url_for('accueil'), code=303)
-
-    def page_compte(message=None, statut=200):
-        return render_template('compte.html', compte=g.compte, csrf_token=token(), erreur=message), statut
 
     @app.post('/compte/modifier', endpoint='modifier_email')
     @app.post('/compte/supprimer', endpoint='supprimer_compte')
@@ -167,9 +182,58 @@ def installer(app):
             app.logger.warning('Export compte impossible')
             return erreur('Export momentanément indisponible.', 503)
 
+    def favori_demande():
+        """Commune et culture d'un formulaire de favori, ou None si elles ne sont pas valides."""
+        code = request.form.get('commune', '').strip()
+        cid = request.form.get('culture', '').strip()
+        if not re.fullmatch(r'(?:[0-9]{5}|2[AB][0-9]{3})', code) or cid not in faits.CULTURES_TRAITEES:
+            return None
+        return code, cid
+
+    def modifier_favori(ajout):
+        """Ajoute ou retire un favori. Le bouton de la page des résultats demande du JSON et reste sur la page ;
+        sans JavaScript, le formulaire ramène à la liste des favoris."""
+        json_demande = request.accept_mimetypes.best == 'application/json'
+
+        def refus(message, statut):
+            return (jsonify(erreur=message), statut) if json_demande else erreur(message, statut)
+
+        if g.auth_indisponible or not app.secret_key:
+            return refus('L’espace personnel est momentanément indisponible.', 503)
+        if not g.compte:
+            return refus('Connexion requise.', 401) if json_demande else redirect(url_for('connexion'))
+        if not csrf_valide():
+            return refus('Formulaire expiré. Réessayez.', 400)
+        choix = favori_demande()
+        if choix is None:
+            return refus('Sélectionnez une commune et une culture valides.', 400)
+        try:
+            if ajout:
+                ville, culture = database.selection(*choix)
+                if not ville or not culture:
+                    return refus('Commune ou culture inconnue.', 404)
+                favoris.ajouter(g.compte['id_compte'], *choix)
+            else:
+                favoris.retirer(g.compte['id_compte'], *choix)
+        except Exception:
+            app.logger.warning('Opération favori impossible')
+            return refus('Les favoris sont momentanément indisponibles. Réessayez.', 503)
+        if json_demande:
+            return jsonify(favori=ajout)
+        return redirect(url_for('compte', _anchor='favoris'), code=303)
+
+    @app.post('/favoris/ajouter', endpoint='ajouter_favori')
+    def ajouter_favori():
+        return modifier_favori(True)
+
+    @app.post('/favoris/retirer', endpoint='retirer_favori')
+    def retirer_favori():
+        return modifier_favori(False)
+
     @app.after_request
     def securiser(response):
-        if request.endpoint in {'connexion','inscription','compte','deconnexion','modifier_email','supprimer_compte','exporter_compte'} or g.get('compte'):
+        if request.endpoint in {'connexion','inscription','compte','deconnexion','modifier_email','supprimer_compte','exporter_compte',
+                                'ajouter_favori','retirer_favori'} or g.get('compte'):
             response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'DENY'

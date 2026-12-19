@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block title %}{{ culture.nom }} à {{ ville.nom }} · ClimAgricole{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='css/evaluation.css') }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='css/evaluation.css') }}"><link rel="stylesheet" href="{{ url_for('static',filename='css/favoris.css') }}">{% endblock %}
 {% block main_class %}evaluation-shell{% endblock %}
 {% macro etat(p, thermique=false) %}
   {% if thermique and p.verdict == 'divergent' %}<span class="eval-state eval-warning">↔ Modèles divergents</span>
@@ -59,6 +59,17 @@
 <div id="evaluation-resultats">
   <a class="eval-back" href="{{ url_for('selection',commune=ville.id_commune,culture=culture.id_culture) }}">← Modifier la sélection</a>
   <div class="eval-intro"><div><p class="eyebrow">ÉVALUATION DE CULTURE</p><h1>{{ culture.nom }} <span>à {{ ville.nom }}</span></h1><p class="eval-subtitle">{{ ville.nom_region }} · INSEE {{ ville.id_commune }} · Moyennes sur les fenêtres agricoles</p></div><a class="eval-link" href="{{ url_for('climat.page',commune=ville.id_commune) }}">Voir les données climatiques →</a></div>
+  <div class="eval-favori" data-favori-zone>
+    {% if g.compte %}
+      {% if favori is not none %}
+      <form method="post" action="{{ url_for('retirer_favori' if favori else 'ajouter_favori') }}" data-favori-form data-ajouter="{{ url_for('ajouter_favori') }}" data-retirer="{{ url_for('retirer_favori') }}"><input type="hidden" name="csrf_token" value="{{ csrf_favori }}"><input type="hidden" name="commune" value="{{ ville.id_commune }}"><input type="hidden" name="culture" value="{{ culture.id_culture }}"><button class="button" type="submit">{{ '★ Dans vos favoris · Retirer' if favori else '☆ Ajouter aux favoris' }}</button></form>
+      <a class="eval-link" href="{{ url_for('compte', _anchor='favoris') }}" data-favori-lien{% if not favori %} hidden{% endif %}>Voir mes favoris →</a>
+      <span class="eval-caption" role="status" data-favori-message></span>
+      {% endif %}
+    {% else %}
+      <p class="eval-caption"><a href="{{ url_for('connexion') }}">Connectez-vous</a> pour enregistrer cette analyse dans vos favoris.</p>
+    {% endif %}
+  </div>
   <div class="eval-disclaimer"><strong>Des projections, pas des prévisions.</strong> Les deux modèles simulent des climats possibles. Leur fourchette n'est ni un intervalle de confiance ni un verdict global de viabilité agricole.</div>
   {% if donnees_partielles %}<div class="eval-alert" role="status"><strong>Données climatiques partiellement disponibles.</strong> Certains indicateurs peuvent être non calculables. Les valeurs manquantes ne sont pas remplacées par zéro.</div>{% endif %}
   {% if groupes.gdd is defined %}
@@ -86,3 +97,4 @@
   <details class="eval-card eval-method"><summary>Comment lire les fourchettes et la couverture ?</summary><p>Chaque intervalle relie le minimum et le maximum des deux résultats calculables. Les marqueurs ronds et carrés identifient les modèles. Les deux horizons utilisent la même échelle dans un indicateur. Un seul modèle disponible est affiché comme un point, jamais comme une fourchette.</p><p>Les valeurs sont les moyennes des années ou campagnes disponibles, dont le nombre est affiché pour chaque modèle. Les évolutions sont calculées modèle par modèle. Une valeur manquante reste non calculable et un zéro réel reste zéro. Les seuils de gel et de stress servent au calcul des jours critiques, pas à un verdict sur leur nombre annuel.</p><p>Source : Open-Meteo Climate API, calculs du pôle DATA et faits du projet. Les périodes 2011–2020 et 2041–2050 sont des simulations.</p></details>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='js/favoris.js') }}" defer></script>{% endblock %}
