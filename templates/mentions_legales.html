@@ -1,0 +1,28 @@
+{% extends 'base.html' %}{% block title %}Mentions légales · ClimAgricole{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/legal.css') }}">{% endblock %}
+{% block content %}<a class="back" href="{{ url_for('accueil') }}">← Accueil</a><p class="eyebrow">MENTIONS LÉGALES</p><h1>Qui fait ce site, et où il est hébergé</h1><p class="lead">ClimAgricole est un projet pédagogique, pas un service commercial. Dernière mise à jour : {{ mise_a_jour }}.</p>
+<div class="legal">
+
+<section class="panel" aria-labelledby="t-editeur"><h2 id="t-editeur">Éditeur du site</h2>
+<p>Le site est réalisé par l’équipe 9 de la SAÉ 3.01 « Climat &amp; Cultures » : des étudiants du BUT Informatique de l’IUT de Créteil-Vitry (site de Vitry-sur-Seine), Université Paris-Est Créteil (UPEC).</p>
+{% if contact %}<p>Contact : <a href="mailto:{{ contact }}">{{ contact }}</a>. C’est aussi l’adresse à utiliser pour signaler un contenu qui vous paraît illicite.</p>
+{% else %}<p class="alerte" role="status">L’adresse de contact est en cours de validation par l’équipe.</p>{% endif %}</section>
+
+<section class="panel" aria-labelledby="t-responsable"><h2 id="t-responsable">Responsable du traitement des données personnelles</h2>
+<p>Dans ce cadre pédagogique, c’est l’établissement : l’Université Paris-Est Créteil (UPEC). L’équipe projet en est le contact. Le détail des données traitées se trouve sur la page <a href="{{ url_for('legal.donnees') }}">Données personnelles</a>.</p></section>
+
+<section class="panel" aria-labelledby="t-hebergeur"><h2 id="t-hebergeur">Hébergeur</h2>
+<p>Le site est hébergé par la SARL alwaysdata, 91 rue du Faubourg Saint-Honoré, 75008 Paris. Téléphone : +33 1 84 16 23 49.</p></section>
+
+<section class="panel" aria-labelledby="t-donnees"><h2 id="t-donnees">Données et licences</h2>
+<ul>
+<li>Projections climatiques : <a href="https://open-meteo.com/en/docs/climate-api">API Open-Meteo Climate</a>, sous licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</li>
+<li>Communes (code INSEE et coordonnées) : <a href="https://geo.api.gouv.fr/">API Géo</a>, produite par la DINUM à partir de données de l’Insee et d’OpenStreetMap, sous licences Open Data.</li>
+<li>Seuils agronomiques : références techniques et scientifiques citées dans le référentiel de l’équipe. Seuls les chiffres sont repris, aucun texte n’est reproduit.</li>
+<li>Indicateurs et verdicts : calculés par l’équipe.</li>
+</ul></section>
+
+<section class="panel" aria-labelledby="t-usage"><h2 id="t-usage">Usage des résultats</h2>
+<p>Les résultats sont des projections, pas des prévisions, et ils ne remplacent pas un conseil agricole. Les limites sont expliquées sur la page <a href="{{ url_for('informations.page') }}">Informations</a>.</p></section>
+
+</div>{% endblock %}
