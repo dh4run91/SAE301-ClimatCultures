@@ -11,6 +11,7 @@ from dev.auth import installer
 from dev.explorer import bp as explorer_bp
 from dev.climat import bp as climat_bp
 from dev.region import bp as region_bp
+from dev.informations import bp as informations_bp
 from dev.evaluation_presentation import presentation, formater
 
 load_dotenv(Path(__file__).resolve().parent / '.env')
@@ -29,6 +30,7 @@ installer(app)
 app.register_blueprint(explorer_bp)
 app.register_blueprint(climat_bp)
 app.register_blueprint(region_bp)
+app.register_blueprint(informations_bp)
 
 app.add_template_filter(formater, 'eval_nombre')
 
