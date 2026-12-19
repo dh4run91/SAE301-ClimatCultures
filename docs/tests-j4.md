@@ -6,7 +6,7 @@ Résultats du 19 décembre 2026. Une commande lance toutes les suites, sans MySQ
 python lancer_tests.py
 ```
 
-Résultat : 20 suites en succès, 334 tests, aucun ignoré. Aucune régression détectée. Node est facultatif : sans lui, les 2 suites JavaScript sont signalées « IGNORÉ ». Une suite seule : `PYTHONPATH=. python -m unittest discover -s test -p test_routes.py -v`.
+Résultat : 21 suites en succès, 342 tests, aucun ignoré. Aucune régression détectée. Node est facultatif : sans lui, les 2 suites JavaScript sont signalées « IGNORÉ ». Une suite seule : `PYTHONPATH=. python -m unittest discover -s test -p test_routes.py -v`.
 
 ## Suites
 
@@ -16,6 +16,7 @@ Résultat : 20 suites en succès, 334 tests, aucun ignoré. Aucune régression d
 | DATA | sources des seuils (`controle_seuils.py`) | contrôle |
 | DEV | application et client, explorer, lecture explorer, données climatiques, analyse régionale, présentation des évaluations, page Informations | 15, 7, 10, 8, 11, 11, 11 |
 | DEV | routes (20 routes, base coupée, avec et sans compte), formulaires invalides, parcours de bout en bout | 10, 17, 7 |
+| DEV | démonstration : cas qui cassent (erreurs sans trace technique, double clic, base vide ou coupée) | 8 |
 | DEV | explorer, données climatiques et favoris en JavaScript | 10, 7, 2 |
 | API | client, cache, pannes, incohérences | 46 |
 | AUTH | authentification, favoris, requêtes SQL des comptes et des favoris | 16, 20, 21 |
@@ -27,7 +28,7 @@ Résultat : 20 suites en succès, 334 tests, aucun ignoré. Aucune régression d
 
 - **Pas de vrai MySQL.** Les tests ne voient pas une table manquante, une colonne en retard ou un seuil périmé, comme sur AlwaysData avant le rechargement. `verifier_informations.py` contrôle la base réelle après chaque chargement.
 - **Pas d'appel réel à Open-Meteo.** Les pannes sont simulées.
-- **Pas de navigateur.** Ni mise en page, ni accessibilité. Les tests JavaScript portent sur la logique.
+- **Pas de navigateur dans la suite.** Ni mise en page, ni accessibilité. Les tests JavaScript portent sur la logique.
 - **Parcours de bout en bout simulé** : routes, formulaires et sessions réels, comptes gardés en mémoire.
 - **Historique** non testé : il n'existe pas (#143). Les favoris sont testés (routes, droits, SQL simulé, parcours), mais pas contre un vrai MySQL : `sql/08` et les requêtes sont à essayer sur AlwaysData.
 - **`dev/cache_cli.py`** (46 %) et `comparer_faits.py` (demande Git) ne sont pas lancés.

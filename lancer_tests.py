@@ -38,6 +38,7 @@ SUITES = [
     ('API', 'client, cache, pannes, incohérences', unittest_('test_api*.py')),
     ('AUTH', 'authentification', unittest_('test_auth.py')),
     ('AUTH', 'favoris', unittest_('test_favoris.py')),
+    ('DEV', 'démonstration : cas qui cassent', unittest_('test_demo.py')),
     ('AUTH', 'requêtes SQL des comptes', unittest_('test_comptes_sql.py')),
     ('RGPD', 'pages légales, cookies, purge', unittest_('test_rgpd.py')),
 ]
