@@ -41,7 +41,9 @@ SUITES = [
     ('DEV', 'démonstration : cas qui cassent', unittest_('test_demo.py')),
     ('DEV', 'accessibilité de base', unittest_('test_accessibilite.py')),
     ('DEV', 'export CSV des résultats', unittest_('test_export.py')),
+    ('DEV', 'cache navigateur (performances)', unittest_('test_performances.py')),
     ('DEV', 'page d\'accueil', unittest_('test_accueil.py')),
+    ('DEV', 'identité visuelle (CSS)', unittest_('test_css.py')),
     ('AUTH', 'requêtes SQL des comptes', unittest_('test_comptes_sql.py')),
     ('RGPD', 'pages légales, cookies, purge', unittest_('test_rgpd.py')),
 ]

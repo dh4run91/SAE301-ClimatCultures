@@ -1,6 +1,6 @@
 .clim-shell{width:min(1500px,100%);margin:0 auto;padding:32px clamp(16px,3vw,48px) 55px;flex:1}
 #clim [hidden]{display:none!important}
-#clim{--clim-panel:#202f28;--clim-border:#405348;--clim-muted:#aebfb2;--clim-lime:#d4e95e}
+#clim{--clim-panel:var(--panel);--clim-border:var(--line);--clim-muted:var(--muted);--clim-lime:var(--lime)}
 #clim h1,#clim h2,#clim h3,#clim p{margin:0}
 .clim-intro{display:flex;justify-content:space-between;align-items:end;gap:24px;margin-bottom:26px}
 .clim-intro h1{font-size:clamp(34px,4.2vw,61px);line-height:1.13;letter-spacing:-.045em;margin:8px 0!important}
