@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 from flask import Flask, g, render_template, request, redirect, url_for
 import faits
 from dev import database, analyse, client_openmeteo, favoris, export
+from dev import accueil as accueil_donnees
 import logging
 import os
 import re
@@ -39,7 +40,7 @@ app.add_template_filter(formater, 'eval_nombre')
 
 @app.route('/')
 def accueil():
-    return render_template('accueil.html')
+    return render_template('accueil.html', **accueil_donnees.charger(g.compte))
 
 
 @app.route('/analyser')
