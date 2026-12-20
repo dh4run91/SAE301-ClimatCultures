@@ -6,7 +6,7 @@ Résultats du 19 décembre 2026. Une commande lance toutes les suites, sans MySQ
 python lancer_tests.py
 ```
 
-Résultat : 22 suites en succès, 349 tests, aucun ignoré. Aucune régression détectée. Node est facultatif : sans lui, les 2 suites JavaScript sont signalées « IGNORÉ ». Une suite seule : `PYTHONPATH=. python -m unittest discover -s test -p test_routes.py -v`.
+Résultat : 23 suites en succès, 360 tests, aucun ignoré. Aucune régression détectée. Node est facultatif : sans lui, les 2 suites JavaScript sont signalées « IGNORÉ ». Une suite seule : `PYTHONPATH=. python -m unittest discover -s test -p test_routes.py -v`.
 
 ## Suites
 
@@ -18,6 +18,7 @@ Résultat : 22 suites en succès, 349 tests, aucun ignoré. Aucune régression d
 | DEV | routes (20 routes, base coupée, avec et sans compte), formulaires invalides, parcours de bout en bout | 10, 17, 7 |
 | DEV | démonstration : cas qui cassent (erreurs sans trace technique, double clic, base vide ou coupée) | 8 |
 | DEV | accessibilité de base des trois écrans (lien d'évitement, libellés, titres, langue) | 7 |
+| DEV | export CSV des résultats d'une évaluation | 11 |
 | DEV | explorer, données climatiques et favoris en JavaScript | 10, 7, 2 |
 | API | client, cache, pannes, incohérences | 46 |
 | AUTH | authentification, favoris, requêtes SQL des comptes et des favoris | 16, 20, 21 |

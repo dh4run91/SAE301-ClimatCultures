@@ -2,7 +2,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, g, render_template, request, redirect, url_for
 import faits
-from dev import database, analyse, client_openmeteo, favoris
+from dev import database, analyse, client_openmeteo, favoris, export
 import logging
 import os
 import re
@@ -52,42 +52,79 @@ def selection():
         disponibles=faits.CULTURES_TRAITEES, commune=request.args.get('commune',''), culture=request.args.get('culture',''))
 
 
-@app.route('/evaluation', methods=['GET','POST'])
-def evaluation():
-    if request.method == 'GET':
-        return redirect(url_for('selection'))
+MESSAGE_INDISPONIBLE = 'Analyse momentanément impossible. Vérifiez la disponibilité de la base et du service climatique, puis réessayez.'
+
+
+class RefusAnalyse(Exception):
+    def __init__(self, reponse):
+        super().__init__()
+        self.reponse = reponse
+
+
+def analyse_demandee():
+    """Valide le formulaire commune × culture et calcule l'analyse ; lève RefusAnalyse avec la page d'erreur."""
     code = request.form.get('commune','').strip()
     cid = request.form.get('culture','').strip()
     def erreur(message, status):
         return render_template('erreur.html', message=message, commune=code, culture=cid), status
     if not re.fullmatch(r'(?:[0-9]{5}|2[AB][0-9]{3})', code) or not re.fullmatch(r'[A-Z][A-Z0-9_]{0,19}', cid):
-        return render_template('erreur.html', message='Sélectionnez une commune et une culture valides.'), 400
+        raise RefusAnalyse((render_template('erreur.html', message='Sélectionnez une commune et une culture valides.'), 400))
     try:
         ville, culture = database.selection(code,cid)
         if not ville or not culture:
-            return erreur('Commune ou culture inconnue.',404)
+            raise RefusAnalyse(erreur('Commune ou culture inconnue.',404))
         if cid not in faits.CULTURES_TRAITEES:
-            return erreur('Les seuils de cette culture sont encore en cours de validation par le pôle DATA.',422)
+            raise RefusAnalyse(erreur('Les seuils de cette culture sont encore en cours de validation par le pôle DATA.',422))
         mesures = client_openmeteo.Mesures()
         lignes = analyse.analyser(ville,culture, mesures=mesures)
-        groupes, verdicts = presentation(lignes,culture['gdd_maturite_cj'],cid)
-        favori = None
-        if g.compte:
-            try:
-                favori = favoris.existe(g.compte['id_compte'], code, cid)
-            except Exception:
-                app.logger.warning('Lecture des favoris impossible')
-        return render_template('evaluation.html', ville=ville, culture=culture, groupes=groupes, verdicts=verdicts, donnees_partielles=bool(mesures.valeurs_manquantes), favori=favori)
+        return ville, culture, lignes, mesures
+    except RefusAnalyse:
+        raise
     except client_openmeteo.ErreurClimat as exc:
         app.logger.warning('Analyse climatique: %s', exc.code)
         page, statut = erreur(exc.message, exc.status)
         if exc.retry_after:
-            return page, statut, {'Retry-After': str(exc.retry_after)}
-        return page, statut
+            raise RefusAnalyse((page, statut, {'Retry-After': str(exc.retry_after)}))
+        raise RefusAnalyse((page, statut))
     except Exception as exc:
         # Ne jamais journaliser une URL API ou des identifiants.
         app.logger.warning('Analyse impossible (%s)', type(exc).__name__)
-        return erreur('Analyse momentanément impossible. Vérifiez la disponibilité de la base et du service climatique, puis réessayez.',503)
+        raise RefusAnalyse(erreur(MESSAGE_INDISPONIBLE,503))
+
+
+@app.route('/evaluation', methods=['GET','POST'])
+def evaluation():
+    if request.method == 'GET':
+        return redirect(url_for('selection'))
+    try:
+        ville, culture, lignes, mesures = analyse_demandee()
+    except RefusAnalyse as refus:
+        return refus.reponse
+    try:
+        groupes, verdicts = presentation(lignes,culture['gdd_maturite_cj'],culture['id_culture'])
+        favori = None
+        if g.compte:
+            try:
+                favori = favoris.existe(g.compte['id_compte'], ville['id_commune'], culture['id_culture'])
+            except Exception:
+                app.logger.warning('Lecture des favoris impossible')
+        return render_template('evaluation.html', ville=ville, culture=culture, groupes=groupes, verdicts=verdicts, donnees_partielles=bool(mesures.valeurs_manquantes), favori=favori)
+    except Exception as exc:
+        app.logger.warning('Analyse impossible (%s)', type(exc).__name__)
+        return render_template('erreur.html', message=MESSAGE_INDISPONIBLE, commune=ville['id_commune'], culture=culture['id_culture']), 503
+
+
+@app.post('/evaluation/export')
+def exporter_evaluation():
+    try:
+        ville, culture, lignes, _ = analyse_demandee()
+    except RefusAnalyse as refus:
+        return refus.reponse
+    reponse = app.response_class(export.csv_evaluation(ville, culture, lignes).encode('utf-8'), mimetype='text/csv')
+    reponse.headers['Content-Type'] = 'text/csv; charset=utf-8'
+    reponse.headers['Content-Disposition'] = f'attachment; filename="{export.nom_fichier(ville, culture)}"'
+    reponse.headers['Cache-Control'] = 'no-store'
+    return reponse
 
 
 if __name__ == '__main__':

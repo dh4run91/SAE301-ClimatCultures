@@ -17,7 +17,7 @@ PAGES_GET = ('/', '/analyser', '/explorer', '/explorer/donnees', '/donnees-clima
              '/mentions-legales', '/donnees-personnelles', '/connexion', '/inscription',
              '/compte', '/compte/export')
 ROUTES_POST = ('/evaluation', '/compte/modifier', '/compte/supprimer', '/deconnexion',
-               '/connexion', '/inscription', '/favoris/ajouter', '/favoris/retirer')
+               '/connexion', '/inscription', '/favoris/ajouter', '/favoris/retirer', '/evaluation/export')
 PUBLIQUES_SANS_BASE = ('/', '/explorer', '/informations', '/mentions-legales', '/donnees-personnelles')
 PRIVEES = ('/compte', '/compte/export')
 POST_PRIVES = ('/compte/modifier', '/compte/supprimer', '/favoris/ajouter', '/favoris/retirer')
