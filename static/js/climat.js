@@ -7,7 +7,7 @@
   const period=h=>h===D.REF?'Réf. 2011–20':h===D.PROJ?'Proj. 2041–50':'Écart';
   const short=m=>m.startsWith('MRI')?'MRI':'CMCC';
   const label={temperature_2m_min:'Min.',temperature_2m_mean:'Moy.',temperature_2m_max:'Max.',precipitation_sum:'Pluie'};
-  const colors=['#d4e95e','#78cbd0'];
+  const colors=['#d4e95e','#79cacf'];
   let payload=null, charts=[], currentTables=[], busy=false;
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   function showError(text){$('error').textContent=text;$('error').hidden=!text;}
