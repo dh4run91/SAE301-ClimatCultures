@@ -6,7 +6,7 @@ Résultats du 19 décembre 2026. Une commande lance toutes les suites, sans MySQ
 python lancer_tests.py
 ```
 
-Résultat : 25 suites en succès, 387 tests, aucun ignoré. Aucune régression détectée. Node est facultatif : sans lui, les 2 suites JavaScript sont signalées « IGNORÉ ». Une suite seule : `PYTHONPATH=. python -m unittest discover -s test -p test_routes.py -v`.
+Résultat : 25 suites en succès, 384 tests, aucun ignoré. Aucune régression détectée. Node est facultatif : sans lui, les 2 suites JavaScript sont signalées « IGNORÉ ». Une suite seule : `PYTHONPATH=. python -m unittest discover -s test -p test_routes.py -v`.
 
 ## Suites
 
