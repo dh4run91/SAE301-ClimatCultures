@@ -91,7 +91,7 @@ de phpMyAdmin. Ces échanges ont eu lieu, ils n'ont rien changé au rendu.
 
 ## 🌱 Synthèse environnementale (à compléter pour le rendu final)
 
-> Méthode et exemple de calcul : voir `poc-empreinte-ia.py`. Manier avec **esprit critique** (forte incertitude).
+> Méthode et exemple de calcul : voir `17-poc-empreinte-ia.py`. Manier avec **esprit critique** (forte incertitude).
 
 - **Total tokens** sur le projet : non mesurable pour les usages via claude.ai ; mesuré sur le compte API fourni : 56 (entrée : 13 / sortie : 43)
 - **Énergie estimée** : `[…]` Wh

@@ -6,7 +6,7 @@ Mise à jour : 21/09/2026
 
 Ce document liste d'où viennent nos données et ce qu'elles valent.
 Les variables retenues sont détaillées dans `J1-variables-meteo-necessaires.md`,
-le modèle de données dans `MODELE-DIMENSIONNEL-esquisse.md`.
+le modèle de données dans `MODELE-EN-BREF.md`.
 
 
 ## 1. Données climatiques
