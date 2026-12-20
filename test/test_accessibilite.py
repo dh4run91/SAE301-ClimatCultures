@@ -3,8 +3,10 @@
 Accessibilité de base des trois écrans (issue #104) : ce qu'un contrôle automatique
 du HTML peut garantir. Contraste, clavier réel et affichage mobile : docs/accessibilite-j4.md.
 """
+import glob
 import re
 import unittest
+from pathlib import Path
 from html.parser import HTMLParser
 from unittest.mock import patch
 
@@ -113,6 +115,40 @@ class AccessibiliteTests(unittest.TestCase):
         self.assertIn('aria-hidden="true"', html)
         self.assertRegex(html, r'eval-range')
         self.assertRegex(re.sub(r'<[^>]+>', ' ', html), r'1[  ]?[0-9]{3}')
+
+    def test_le_menu_met_en_evidence_la_page_consultee(self):
+        attendu = {'/': '/', '/analyser': '/analyser', '/connexion': '/connexion', '/informations': '/informations',
+                   '/explorer': '/explorer', '/donnees-climatiques': '/donnees-climatiques', '/analyse-regionale': '/analyse-regionale'}
+        for chemin, lien in attendu.items():
+            with self.subTest(page=chemin):
+                reponse = self.web.get(chemin)
+                actuels = [a['href'] for n, a in Page(reponse.get_data(as_text=True)).balises if n == 'a' and a.get('aria-current') == 'page']
+                self.assertEqual(actuels, [lien])
+        evaluation = Page(self.web.post('/evaluation', data=FORMULAIRE).get_data(as_text=True))
+        self.assertEqual([a['href'] for n, a in evaluation.balises if n == 'a' and a.get('aria-current') == 'page'], ['/analyser'])
+
+    def test_aucun_lien_interne_mort_dans_les_gabarits(self):
+        points = {r.endpoint for r in app.url_map.iter_rules()}
+        chemins = {r.rule for r in app.url_map.iter_rules()}
+        for gabarit in sorted(glob.glob(str(Path(__file__).resolve().parent.parent / 'templates' / '*.html'))):
+            texte = Path(gabarit).read_text(encoding='utf-8')
+            with self.subTest(gabarit=Path(gabarit).name):
+                for nom in re.findall(r"url_for\(\s*'([\w.]+)'", texte):
+                    self.assertTrue(nom == 'static' or nom in points, nom)
+                for lien in re.findall(r'href="([^"{]*)"', texte):
+                    if lien.startswith('/'):
+                        self.assertIn(lien.split('?')[0].split('#')[0], chemins, lien)
+                    elif lien.startswith('#'):
+                        self.assertIn('id="%s"' % lien[1:], texte, lien)
+                    else:
+                        self.assertTrue(lien.startswith(('http', 'mailto:')), lien)
+
+    def test_redirections_coherentes(self):
+        for chemin, cible in (('/compte', '/connexion'), ('/compte/export', '/connexion'), ('/evaluation', '/analyser')):
+            with self.subTest(chemin=chemin):
+                reponse = self.web.get(chemin)
+                self.assertEqual(reponse.status_code, 302)
+                self.assertTrue(reponse.headers['Location'].endswith(cible))
 
     def test_identifiants_uniques(self):
         for nom, html in self.pages().items():

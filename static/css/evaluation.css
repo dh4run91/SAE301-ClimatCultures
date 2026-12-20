@@ -1,5 +1,5 @@
 .evaluation-shell{width:min(1440px,100%);margin:auto;padding:30px clamp(16px,3vw,44px) 55px;flex:1}
-#evaluation-resultats{--eval-muted:#b2c2b5;--eval-line:#45594c;--eval-panel:#203229;--eval-dark:#192a21;--eval-lime:#d4e95e;--eval-mri:#d4e95e;--eval-cmcc:#79cacf;--eval-warning:#f1c47b;--eval-danger:#f2a99c}
+#evaluation-resultats{--eval-muted:var(--muted);--eval-line:var(--line);--eval-panel:var(--panel-2);--eval-dark:var(--dark);--eval-lime:var(--lime);--eval-mri:var(--lime);--eval-cmcc:var(--info);--eval-warning:var(--warning);--eval-danger:var(--danger)}
 #evaluation-resultats h1,#evaluation-resultats h2,#evaluation-resultats h3,#evaluation-resultats p{margin:0}
 .eval-back,.eval-link{color:var(--eval-lime);font-size:14px;font-weight:600;display:inline-block}
 .eval-back{margin-bottom:20px}
