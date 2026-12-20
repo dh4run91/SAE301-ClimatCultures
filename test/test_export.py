@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 from app import app
 from dev import client_openmeteo, export
+from dev import region_repository as R
+import test_region as TR
 
 H_REF, H_PROJ = client_openmeteo.HORIZONS_CONTRAT
 M1, M2 = client_openmeteo.MODELES_CONTRAT
@@ -74,6 +76,11 @@ class ExportTests(unittest.TestCase):
         self.assertEqual((absent['valeur'], absent['nombre_annees'], absent['statut']), ('', '', 'non calculable'))
         self.assertNotIn('0', absent['valeur'])
 
+    def test_un_fait_d_une_autre_unite_n_est_pas_exporte_comme_valeur(self):
+        faux = dict(fait('gdd', H_REF, M1, 1000.0), unite='mm')
+        lignes = lire(self.exporter(lignes=[faux]).get_data(as_text=True))
+        self.assertEqual({l['statut'] for l in lignes if l['code_indicateur'] == 'gdd'}, {'non calculable'})
+
     def test_un_modele_absent_reste_visible(self):
         lignes = lire(self.exporter(lignes=[fait('gdd', H_REF, M1, 1000.0)]).get_data(as_text=True))
         gdd = [l for l in lignes if l['code_indicateur'] == 'gdd']
@@ -133,6 +140,66 @@ class ExportTests(unittest.TestCase):
             page = self.web.post('/evaluation', data=FORMULAIRE).get_data(as_text=True)
         self.assertIn('action="/evaluation/export"', page)
         self.assertIn('Télécharger les résultats (CSV)', page)
+
+
+class ExportRegionalTests(unittest.TestCase):
+    def setUp(self):
+        app.config['TESTING'] = True
+        self.web = app.test_client()
+        rows = [TR.fait(1295.9), TR.fait(1431.7, TR.CMCC), TR.fait(1500, c='54395'),
+                TR.fait(None, TR.CMCC, c='54395'), TR.fait(1000, h=R.REF), TR.fait(5, c='54395', k='MAIS_GRAIN')]
+        self.d = R.construire(TR.REGIONS, TR.REGIONS[0], TR.CULTURES, TR.COMMUNES, rows, R.PROJ, 'VIGNE')
+
+    def telecharger(self, url='/analyse-regionale/export?region=44&culture=VIGNE'):
+        with patch('dev.region.repo.charger', return_value=self.d) as charger, patch('faits.ecrire_faits') as ecriture:
+            reponse = self.web.get(url)
+        ecriture.assert_not_called()
+        return reponse, charger
+
+    def test_telechargement_de_la_region(self):
+        r, charger = self.telecharger()
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers['Content-Disposition'], 'attachment; filename="climagricole-region-grand-est-vigne.csv"')
+        self.assertEqual(charger.call_args.args[0], '44')
+        self.assertEqual(charger.call_args.args[2], 'VIGNE')
+
+    def test_toutes_les_communes_de_la_culture_choisie_seulement(self):
+        lignes = lire(self.telecharger()[0].get_data(as_text=True))
+        self.assertEqual({l['commune'] for l in lignes}, {'Reims', 'Nancy'})
+        self.assertEqual({l['code_culture'] for l in lignes}, {'VIGNE'})
+        self.assertEqual({l['region'] for l in lignes}, {'Grand Est'})
+        self.assertEqual(len([l for l in lignes if l['code_indicateur'] == 'gdd']), 2 * 4)
+        self.assertTrue(all('Open-Meteo' in l['source'] for l in lignes))
+
+    def test_valeurs_et_non_calculables_par_commune(self):
+        lignes = lire(self.telecharger()[0].get_data(as_text=True))
+        def cellule(commune, periode, modele):
+            return [l for l in lignes if l['commune'] == commune and l['code_indicateur'] == 'gdd'
+                    and l['periode'] == periode and l['modele_climatique'] == modele][0]
+        self.assertEqual(cellule('Reims', '2041–2050', TR.MRI)['valeur'], '1295,9')
+        self.assertEqual(cellule('Reims', '2011–2020', TR.MRI)['valeur'], '1000')
+        nancy = cellule('Nancy', '2041–2050', TR.CMCC)
+        self.assertEqual((nancy['valeur'], nancy['statut']), ('', 'non calculable'))
+        autre_culture = [l for l in lignes if l['valeur'] == '5']
+        self.assertEqual(autre_culture, [])
+
+    def test_memes_colonnes_que_l_export_d_une_commune(self):
+        texte = self.telecharger()[0].get_data(as_text=True)
+        self.assertEqual(tuple(next(csv.reader(io.StringIO(texte[1:]), delimiter=';'))), export.COLONNES)
+
+    def test_erreurs_de_la_page_regionale_sans_fichier_ni_fuite(self):
+        for erreur, statut in ((KeyError('filtre'), 400), (R.PerimetreIncompatible('x'), 503), (RuntimeError('password=SECRET'), 503)):
+            with patch('dev.region.repo.charger', side_effect=erreur):
+                r = self.web.get('/analyse-regionale/export')
+            self.assertEqual(r.status_code, statut)
+            self.assertNotIn('Content-Disposition', r.headers)
+            self.assertNotIn(b'SECRET', r.data)
+
+    def test_la_page_regionale_propose_le_lien(self):
+        with patch('dev.region.repo.charger', return_value=self.d):
+            page = self.web.get('/analyse-regionale?region=44&culture=VIGNE').get_data(as_text=True)
+        self.assertIn('/analyse-regionale/export?region=44&amp;culture=VIGNE', page)
+        self.assertIn('Télécharger Vigne en CSV', page)
 
 
 if __name__ == '__main__':

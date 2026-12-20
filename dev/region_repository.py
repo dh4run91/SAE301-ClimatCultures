@@ -148,6 +148,6 @@ def construire(regions, region, cultures, communes, lignes, horizon, culture):
     return dict(regions=regions, region=region, cultures=cultures, communes=communes,
         horizon=horizon, horizons=HORIZONS, culture=culture,
         culture_nom=next(c['nom'] for c in cultures if c['id_culture']==culture),
-        syntheses=syntheses, matrice=matrice, indicateurs=indicateurs, local=local,
+        syntheses=syntheses, lignes_culture={v['id_commune']: par_couple[v['id_commune'],culture] for v in communes}, matrice=matrice, indicateurs=indicateurs, local=local,
         etats=ETATS, etiquettes=ETIQUETTES, n=len(communes),
         couvertures=sum(s['complets'] for s in syntheses), total=len(communes)*len(cultures))

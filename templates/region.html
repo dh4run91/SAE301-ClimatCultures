@@ -20,7 +20,7 @@
     <button class="reg-primary" type="submit">Comparer →</button>
   </form>
   <div class="reg-notice"><strong>Un échantillon de communes, pas un diagnostic régional exhaustif.</strong> Le seuil de maturité thermique est un critère partiel de faisabilité. Les projections ne sont pas des prévisions ; aucune note globale de viabilité n'est calculée.</div>
-  <div class="reg-titleline"><div><p class="eyebrow">{{ d.horizons[d.horizon] }}</p><h2>{{ d.region.nom_region }}</h2></div><span class="reg-caption">Source : faits existants en base · aucune requête Open-Meteo</span></div>
+  <div class="reg-titleline"><div><p class="eyebrow">{{ d.horizons[d.horizon] }}</p><h2>{{ d.region.nom_region }}</h2></div><span class="reg-caption">Source : faits existants en base · aucune requête Open-Meteo</span><a class="reg-link" href="{{ url_for('region.exporter', region=d.region.id_region, culture=d.culture) }}">Télécharger {{ d.culture_nom }} en CSV →</a></div>
   <div class="reg-kpis">
     <article><span>Communes de référence</span><strong>{{ d.n }}</strong><small>Échantillon de la région</small></article>
     <article><span>Cultures comparées</span><strong>{{ d.cultures|length }}</strong><small>Cultures validées par DATA</small></article>

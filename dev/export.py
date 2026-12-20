@@ -26,11 +26,12 @@ def lignes_export(ville, culture, lignes):
     par_cle = {(f['indicateur'], f['id_horizon'], f['id_modele']): f for f in lignes}
     codes = [c for c in INDICATEURS if any(k[0] == c for k in par_cle) or fenetre(culture['id_culture'], c)]
     for code in codes:
-        nom, _, unite, _ = INDICATEURS[code]
+        nom, unite_sql, unite, _ = INDICATEURS[code]
         for horizon, periode in HORIZONS.items():
             for modele in MODELES:
                 fait = par_cle.get((code, horizon, modele))
-                valeur = nombre(fait['valeur']) if fait else None
+                # Comme la page : un fait d'une autre unité n'est pas exploitable.
+                valeur = nombre(fait['valeur']) if fait and fait.get('unite', unite_sql) == unite_sql else None
                 seuil = nombre(culture.get('gdd_maturite_cj')) if code == 'gdd' else None
                 yield (texte(ville['nom']), texte(ville['id_commune']), texte(ville.get('nom_region')),
                        texte(culture['nom']), texte(culture['id_culture']), periode, modele, nom, code,
@@ -40,16 +41,37 @@ def lignes_export(ville, culture, lignes):
                        '' if seuil is None else decimal(seuil), SOURCE)
 
 
-def csv_evaluation(ville, culture, lignes):
+def _csv(lignes):
     """Texte CSV : séparateur « ; », UTF-8 avec BOM, lignes terminées par CRLF."""
     sortie = io.StringIO()
     ecrivain = csv.writer(sortie, delimiter=';', lineterminator='\r\n')
     ecrivain.writerow(COLONNES)
-    ecrivain.writerows(lignes_export(ville, culture, lignes))
+    ecrivain.writerows(lignes)
     return '\ufeff' + sortie.getvalue()
 
 
-def nom_fichier(ville, culture):
-    brut = f"climagricole-{ville['nom']}-{culture['nom']}"
-    ascii_ = unicodedata.normalize('NFKD', brut).encode('ascii', 'ignore').decode()
+def csv_evaluation(ville, culture, lignes):
+    return _csv(lignes_export(ville, culture, lignes))
+
+
+def csv_region(d):
+    """Toutes les communes de la région, pour la culture détaillée de l'analyse régionale."""
+    culture = next(c for c in d['cultures'] if c['id_culture'] == d['culture'])
+    def toutes():
+        for commune in d['communes']:
+            ville = dict(commune, nom_region=d['region']['nom_region'])
+            yield from lignes_export(ville, culture, d['lignes_culture'][commune['id_commune']])
+    return _csv(toutes())
+
+
+def _fichier(*noms):
+    ascii_ = unicodedata.normalize('NFKD', '-'.join(('climagricole',) + noms)).encode('ascii', 'ignore').decode()
     return re.sub(r'[^a-z0-9]+', '-', ascii_.lower()).strip('-') + '.csv'
+
+
+def nom_fichier(ville, culture):
+    return _fichier(ville['nom'], culture['nom'])
+
+
+def nom_fichier_region(d):
+    return _fichier('region', d['region']['nom_region'], d['culture_nom'])
