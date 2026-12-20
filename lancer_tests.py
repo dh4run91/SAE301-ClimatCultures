@@ -40,6 +40,7 @@ SUITES = [
     ('AUTH', 'favoris', unittest_('test_favoris.py')),
     ('DEV', 'démonstration : cas qui cassent', unittest_('test_demo.py')),
     ('DEV', 'accessibilité de base', unittest_('test_accessibilite.py')),
+    ('DEV', 'export CSV des résultats', unittest_('test_export.py')),
     ('AUTH', 'requêtes SQL des comptes', unittest_('test_comptes_sql.py')),
     ('RGPD', 'pages légales, cookies, purge', unittest_('test_rgpd.py')),
 ]
