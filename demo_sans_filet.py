@@ -63,7 +63,7 @@ def entrees_invalides(base, controle):
         ('GET /evaluation renvoie vers /analyser', lambda: requests.get(base + '/evaluation', allow_redirects=False, timeout=30), 302),
         ('commune invalide', lambda: requests.post(base + '/evaluation', data={'commune': 'abc', 'culture': 'VIGNE'}, timeout=30), 400),
         ('commune inconnue', lambda: requests.post(base + '/evaluation', data={'commune': '99999', 'culture': 'VIGNE'}, timeout=30), 404),
-        ('culture non validée', lambda: requests.post(base + '/evaluation', data={'commune': '51454', 'culture': 'COLZA_H'}, timeout=30), 422),
+        ('culture hors périmètre', lambda: requests.post(base + '/evaluation', data={'commune': '51454', 'culture': 'COLZA_H'}, timeout=30), 404),
         ('formulaire trop gros', lambda: requests.post(base + '/evaluation', data={'commune': 'x' * 5000, 'culture': 'VIGNE'}, timeout=30), 413),
     )
     for nom, envoi, attendu in cas:
