@@ -19,7 +19,7 @@ Il est à relire à chaque jalon.
 | DATA | Sebastien MARDAUS | `undershades` | Module de calcul, table de faits, export SQL, restitution | Rakul PARIMELALAGAN sur le module, personne sur l'export SQL |
 | DATA | Rakul PARIMELALAGAN | `Rakul07` | Sourçage des seuils, opérateurs de comparaison, moyenne pluriannuelle | Sebastien MARDAUS |
 | DATA | Dharun SINOUVASSANE | `dh4run91` | Rangement du dépôt, contrôle de couverture des données | Sebastien MARDAUS |
-| DEV | Sabiledine BOUAFIA | `X-EVENT` | Client API Open-Meteo | Adrien CREPIEUX |
+| DEV | Sabiledine BOUAFIA | `sabiledine` | Client API Open-Meteo | Adrien CREPIEUX |
 | DEV | Adrien CREPIEUX | `ThunderJoy61` | Application Flask, intégration du module DATA | Sabiledine BOUAFIA |
 | DEV | Remy CHAMBI LEBLANC | `Jibuncode` | rôle à préciser | Adrien CREPIEUX |
 

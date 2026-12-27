@@ -31,7 +31,7 @@ Résultat : 25 suites en succès, 384 tests, aucun ignoré. Aucune régression d
 
 ## Limites
 
-- **Pas de vrai MySQL.** Les tests ne voient pas une table manquante, une colonne en retard ou un seuil périmé, comme sur AlwaysData avant le rechargement. `verifier_informations.py` contrôle la base réelle après chaque chargement.
+- **Pas de vrai MySQL.** Les tests ne voient pas une table manquante, une colonne en retard ou un seuil périmé, comme sur AlwaysData avant le rechargement.
 - **Pas d'appel réel à Open-Meteo.** Les pannes sont simulées.
 - **Pas de navigateur dans la suite.** Ni mise en page, ni contraste, ni clavier réel (contrôlés à la main avec axe-core : `docs/accessibilite-j4.md`). Les tests JavaScript portent sur la logique.
 - **Parcours de bout en bout simulé** : routes, formulaires et sessions réels, comptes gardés en mémoire.
