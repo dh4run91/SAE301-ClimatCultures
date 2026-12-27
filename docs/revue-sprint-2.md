@@ -55,7 +55,7 @@
 
 ## 3. Démonstration
 - Ce qui a été montré : quelques requêtes et toutes les pages. Parcours prévu : `docs/demo-j4.md`.
-- Retour / remarques : le mode téléphone est parfois mauvais, notamment sur tablette.
+- Retour / remarques : application ouverte le 20/12 depuis un téléphone, hors du réseau de l'équipe : affichage et navigation corrects, les quatre cultures du périmètre s'affichent avec leur verdict. L'affichage sur tablette n'a pas été vérifié.
 
 ## 4. Obstacles & décisions
 - Obstacles rencontrés :
